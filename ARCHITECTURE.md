@@ -130,5 +130,59 @@ type Meter = {
   createdAt: string
   updatedAt: string
 }
+```
 
-Reading Schema
+## Reading Schema
+```ts
+type Reading = {
+  id: string
+
+  meterId: string
+
+  reading: number
+
+  recordedAt: string
+
+  createdAt: string
+}
+```
+
+## Derived Calculations
+### Units Consumed
+```ts
+consumedUnits = latestReading - initialReading
+```
+
+### Remaining Safe Units
+```ts
+remainingUnits = safeLimit - consumedUnits
+```
+
+### Daily Average
+```ts
+dailyAverage = consumedUnits / daysPassed
+```
+
+### Storage Keys
+```ts
+METERS_STORAGE_KEY
+READINGS_STORAGE_KEY
+SETTINGS_STORAGE_KEY
+```
+
+### State Structure
+```ts
+type AppState = {
+  meters: Meter[]
+
+  readings: Reading[]
+
+  selectedMeterId: string | null
+
+  addMeter: () => void
+  updateMeter: () => void
+  deleteMeter: () => void
+
+  addReading: () => void
+}
+```
