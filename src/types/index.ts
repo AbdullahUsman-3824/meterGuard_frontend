@@ -15,3 +15,90 @@ export type Reading = {
   recordedAt: string; // ISO date string
   createdAt: string;
 };
+
+// --- Cloud API types ---
+
+export type AuthUser = {
+  id: number;
+  email: string;
+  name: string;
+  household_size: number;
+};
+
+export type AuthResponse = {
+  access_token: string;
+  token_type: string;
+  user: AuthUser;
+};
+
+export type Bill = {
+  id: number;
+  billing_month: string; // YYYY-MM
+  units: number;
+  amount_paid: number | null;
+  is_confirmed: boolean;
+  confirmed_at: string | null;
+  created_at: string;
+};
+
+export type BillInput = {
+  billing_month: string;
+  units: number;
+  amount_paid?: number;
+};
+
+export type BillActualResult = {
+  bill: Bill;
+  prediction: {
+    id: number;
+    target_month: string;
+    predicted_units: number;
+    actual_units: number;
+    prediction_error: number;
+  } | null;
+};
+
+export type TariffBreakdownItem = {
+  units: number;
+  rate_per_unit: number;
+  cost: number;
+};
+
+export type EstimatedBill = {
+  currency: string;
+  provider: string;
+  effective_date?: string | null;
+  energy_charge: number;
+  fixed_monthly_charge: number;
+  estimated_bill: number;
+  breakdown: TariffBreakdownItem[];
+  note: string;
+};
+
+export type LastYearComparison = {
+  month: string;
+  units: number;
+  change_percent: number;
+};
+
+export type Prediction = {
+  target_month: string;
+  predicted_units: number;
+  estimated_bill: EstimatedBill;
+  model_version: string;
+  baseline_units: number;
+  last_month_units: number;
+  last_year_same_month: LastYearComparison | null;
+  history_months_used: number;
+};
+
+export type Anomaly = {
+  id: number;
+  billing_month: string;
+  units: number;
+  anomaly_score: number;
+  status: "explained" | "unexplained";
+  explanation: string;
+  model_version: string;
+  detected_at: string;
+};

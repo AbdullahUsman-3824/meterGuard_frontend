@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, View } from "react-native";
 import ActiveMeterSwitcher from "../../src/components/dashboard/ActiveMeterSwitcher";
 import AddReadingCTA from "../../src/components/dashboard/AddReadingCTA";
@@ -8,7 +8,9 @@ import DashboardHeader from "../../src/components/dashboard/DashboardHeader";
 import ReadingHistory from "../../src/components/dashboard/ReadingHistory";
 import StatsGrid from "../../src/components/dashboard/StatsGrid";
 import UsageHero from "../../src/components/dashboard/UsageHero";
+import { PredictionCard } from "../../src/components/ml/PredictionCard";
 import { EmptyState } from "../../src/components/ui/EmptyState";
+import { usePrediction } from "../../src/hooks/useRemoteData";
 import { useAppStore } from "../../src/store/useAppStore";
 import { Colors, Spacing } from "../../src/theme";
 import {
@@ -27,6 +29,14 @@ export default function DashboardScreen() {
   const { meters, readings, selectedMeterId, setSelectedMeter, hydrated } =
     useAppStore();
   const [isMeterSwitcherOpen, setIsMeterSwitcherOpen] = useState(false);
+  const prediction = usePrediction();
+  const reloadPrediction = prediction.reload;
+
+  useFocusEffect(
+    useCallback(() => {
+      reloadPrediction();
+    }, [reloadPrediction]),
+  );
 
   const todayLabel = new Date().toLocaleDateString("en-PK", {
     weekday: "short",
@@ -126,6 +136,15 @@ export default function DashboardScreen() {
       />
 
       <StatsGrid dailyAvg={dailyAvg} remaining={remaining} />
+
+      <PredictionCard
+        data={prediction.data}
+        loading={prediction.loading && !prediction.data}
+        error={prediction.error}
+        code={prediction.code}
+        offline={prediction.offline}
+        onRetry={prediction.reload}
+      />
 
       <ReadingHistory recentReadings={recentReadings} />
 

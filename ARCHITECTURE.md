@@ -1,5 +1,13 @@
 # System Architecture
 
+> **Cloud ML extension (App DevOps lab):** the app now also talks to a cloud
+> FastAPI backend with PostgreSQL, a Random Forest next-month predictor and an
+> Isolation Forest anomaly detector. The original offline-first meter/reading
+> tracker described below is still present in the mobile app (Dashboard,
+> Meters and Analytics tabs) and keeps working without a network connection.
+> See the "Cloud ML Extension" section at the end of this document for the
+> added components.
+
 ## Architecture Type
 
 Offline-first mobile application using local storage.
@@ -185,4 +193,76 @@ type AppState = {
 
   addReading: () => void
 }
+```
+---
+
+# Cloud ML Extension (App DevOps Lab)
+
+## Added Components
+
+- **Mobile app (Expo / React Native)**
+  - Auth screens: `app/(auth)/login.tsx`, `app/(auth)/register.tsx`
+  - Bills tab: `app/(tabs)/bills.tsx`, add form `app/bills/add.tsx`,
+    confirm-actual form `app/bills/[id]/actual.tsx`
+  - Alerts tab: `app/(tabs)/alerts.tsx`
+  - Forecast card on Dashboard and Bills tab: `src/components/ml/PredictionCard.tsx`
+  - API client: `src/services/api.ts` (Bearer token, JSON, 12s timeout, `ApiError`)
+  - Session storage: `src/services/authStorage.ts` + `src/store/useAuthStore.ts`
+  - Data hooks with offline snapshot fallback: `src/hooks/useRemoteData.ts`
+- **Backend repo (`FakharCh24/meterguard_backend`, repo root, FastAPI)**
+  - Auth: `/api/v1/auth/register`, `/api/v1/auth/login`, `/api/v1/auth/me`
+  - Bills: `POST/GET /api/v1/bills`, `POST /api/v1/bills/{id}/actual`
+  - ML: `GET /api/v1/predictions/next-month`, `GET/PATCH /api/v1/anomalies`,
+    `GET /api/v1/model-info`
+  - Health: `/health` (database + loaded model status)
+  - Shared feature engineering: `app/services/features.py` (used by training and serving)
+  - Tariff calculator: `app/services/tariff.py` + `tariff.json`
+  - Model loader with SHA-256 artifact verification: `app/services/model_store.py`
+- **ML pipeline (`ml/` in the backend repo)**
+  - `generate_data.py`: synthetic household monthly consumption generator
+  - `train.py`: feature build -> chronological split -> Random Forest +
+    Isolation Forest -> metrics -> promotion gate -> artifact + report output
+- **DevOps**
+  - Mobile repo: `.github/workflows/mobile-ci.yml`: tsc, lint, Jest
+  - Backend repo: `backend-ci.yml` (pytest), `cml.yml` (scheduled retrain,
+    promotion gate, commit and deploy dispatch), `deploy.yml` (Docker image to
+    GHCR + sync to Hugging Face Space)
+
+## Request Flow (Bills / ML)
+
+User Action
+    ↓
+Screen (expo-router)
+    ↓
+`useRemoteData` hook -> `api.ts` (fetch + timeout)
+    ↓
+FastAPI router -> SQLAlchemy (PostgreSQL / SQLite)
+    ↓
+Feature engineering -> joblib model (Random Forest / Isolation Forest)
+    ↓
+JSON response -> offline snapshot cache (`mg_snapshot_*`) -> UI
+
+## Cloud Data Schema (summary)
+
+```text
+users(id, email, name, hashed_password, household_size, created_at)
+bills(id, user_id, billing_month, units, amount_paid, is_confirmed,
+      confirmed_at, created_at)  -- unique(user_id, billing_month)
+predictions(id, user_id, target_month, predicted_units, estimated_bill,
+            model_version, actual_units, actual_bill, prediction_error,
+            actualized_at, created_at) -- unique(user_id, target_month)
+anomaly_flags(id, user_id, billing_month, units, anomaly_score, status,
+              explanation, model_version, detected_at)
+model_versions(id, name, version, metrics_json, created_at)
+```
+
+## Deployment Topology
+
+```text
+Expo mobile app ──HTTPS──▶ Hugging Face Space (Docker, FastAPI, port 7860)
+                                   │
+                                   ▼
+                          Supabase / Neon PostgreSQL
+GitHub Actions ──build──▶ GHCR image (ghcr.io/<owner>/<repo>-backend)
+Backend repo Actions ──retrain──▶ artifacts/* -> deploy workflow (backend repo)
 ```

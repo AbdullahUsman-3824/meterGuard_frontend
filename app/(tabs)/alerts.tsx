@@ -1,0 +1,217 @@
+import { Ionicons } from "@expo/vector-icons";
+import { useFocusEffect } from "expo-router";
+import { useCallback, useState } from "react";
+import {
+  ActivityIndicator,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { Button } from "../../src/components/ui/Button";
+import { Card } from "../../src/components/ui/Card";
+import { EmptyState } from "../../src/components/ui/EmptyState";
+import { useAnomalies } from "../../src/hooks/useRemoteData";
+import { ApiError, api } from "../../src/services/api";
+import { useAuthStore } from "../../src/store/useAuthStore";
+import { Colors, FontSize, FontWeight, Spacing } from "../../src/theme";
+import type { Anomaly } from "../../src/types";
+import { formatMonthLabel, formatNumber } from "../../src/utils/format";
+
+export default function AlertsScreen() {
+  const token = useAuthStore((s) => s.token);
+  const anomalies = useAnomalies();
+  const reloadAnomalies = anomalies.reload;
+  const [busyId, setBusyId] = useState<number | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      reloadAnomalies();
+    }, [reloadAnomalies]),
+  );
+
+  async function toggleStatus(anomaly: Anomaly) {
+    if (!token) return;
+    setBusyId(anomaly.id);
+    setActionError(null);
+    try {
+      await api.updateAnomalyStatus(
+        token,
+        anomaly.id,
+        anomaly.status === "explained" ? "unexplained" : "explained",
+      );
+      await anomalies.reload();
+    } catch (err) {
+      setActionError(
+        err instanceof ApiError ? err.message : "Could not update the alert.",
+      );
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  const items = anomalies.data ?? [];
+
+  return (
+    <ScrollView
+      style={styles.screen}
+      contentContainerStyle={styles.content}
+      showsVerticalScrollIndicator={false}
+      refreshControl={
+        <RefreshControl
+          refreshing={anomalies.loading}
+          onRefresh={anomalies.reload}
+          tintColor={Colors.primary}
+        />
+      }
+    >
+      {anomalies.loading && !anomalies.data ? (
+        <ActivityIndicator color={Colors.primary} style={styles.loader} />
+      ) : anomalies.error && !anomalies.data ? (
+        <Card title="USAGE ALERTS">
+          <Text style={styles.errorText}>{anomalies.error}</Text>
+          {anomalies.code !== "insufficient_history" ? (
+            <Button
+              label="Try again"
+              variant="secondary"
+              onPress={anomalies.reload}
+              style={styles.action}
+            />
+          ) : null}
+        </Card>
+      ) : items.length === 0 ? (
+        <EmptyState
+          icon={<Ionicons name="shield-checkmark-outline" size={48} color={Colors.success} />}
+          title="No unusual usage detected"
+          message="Your recorded months follow your household's normal pattern. Alerts appear here when a month deviates significantly."
+        />
+      ) : (
+        items.map((anomaly: Anomaly) => (
+          <Card key={anomaly.id} style={styles.card}>
+            <View style={styles.headerRow}>
+              <Text style={styles.month}>
+                {formatMonthLabel(anomaly.billing_month)}
+              </Text>
+              <View
+                style={[
+                  styles.badge,
+                  anomaly.status === "explained"
+                    ? styles.badgeExplained
+                    : styles.badgeAnomaly,
+                ]}
+              >
+                <Text style={styles.badgeText}>
+                  {anomaly.status === "explained" ? "EXPLAINED" : "ANOMALY"}
+                </Text>
+              </View>
+            </View>
+            <Text style={styles.units}>{formatNumber(anomaly.units)} units</Text>
+            <Text style={styles.explanation}>{anomaly.explanation}</Text>
+            <Text style={styles.meta}>
+              Anomaly score {anomaly.anomaly_score.toFixed(3)} - model v{anomaly.model_version}
+            </Text>
+            <Button
+              label={anomaly.status === "explained" ? "Mark unexplained" : "Mark explained"}
+              variant="secondary"
+              onPress={() => toggleStatus(anomaly)}
+              loading={busyId === anomaly.id}
+              style={styles.action}
+            />
+          </Card>
+        ))
+      )}
+
+      {actionError ? <Text style={styles.errorText}>{actionError}</Text> : null}
+      {anomalies.error && anomalies.data ? (
+        <Text style={styles.offlineNote}>{anomalies.error}</Text>
+      ) : null}
+      <Text style={styles.disclaimer}>
+        Anomaly alerts flag statistically unusual consumption. They are not proof of a
+        fault, meter issue, or tampering.
+      </Text>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+    backgroundColor: Colors.background,
+  },
+  content: {
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.lg,
+    paddingBottom: Spacing.xxl,
+  },
+  loader: {
+    marginTop: Spacing.xxl,
+  },
+  card: {
+    marginBottom: Spacing.lg,
+  },
+  headerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: Spacing.xs,
+  },
+  month: {
+    fontSize: FontSize.cardTitle,
+    fontWeight: FontWeight.semiBold,
+    color: Colors.textPrimary,
+  },
+  badge: {
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  badgeAnomaly: {
+    backgroundColor: Colors.danger,
+  },
+  badgeExplained: {
+    backgroundColor: Colors.surfaceSecondary,
+  },
+  badgeText: {
+    fontSize: FontSize.caption,
+    fontWeight: FontWeight.semiBold,
+    color: Colors.textPrimary,
+  },
+  units: {
+    fontSize: FontSize.sectionHeading,
+    fontWeight: FontWeight.semiBold,
+    color: Colors.textPrimary,
+    marginBottom: Spacing.xs,
+  },
+  explanation: {
+    fontSize: FontSize.body,
+    color: Colors.textSecondary,
+    lineHeight: 20,
+  },
+  meta: {
+    fontSize: FontSize.caption,
+    color: Colors.textSecondary,
+    marginTop: Spacing.xs,
+  },
+  action: {
+    marginTop: Spacing.md,
+    alignSelf: "flex-start",
+  },
+  errorText: {
+    color: Colors.danger,
+    fontSize: FontSize.body,
+    marginTop: Spacing.sm,
+  },
+  offlineNote: {
+    color: Colors.warning,
+    fontSize: FontSize.caption,
+    marginTop: Spacing.sm,
+  },
+  disclaimer: {
+    fontSize: FontSize.caption,
+    color: Colors.textSecondary,
+    lineHeight: 17,
+    marginTop: Spacing.sm,
+  },
+});

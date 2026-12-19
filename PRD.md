@@ -1,5 +1,12 @@
 # Smart Electricity Consumption Tracker (MVP)
 
+> **Update (App DevOps lab):** the section below is the original offline MVP
+> (manual meter readings). The lab extends the product with user accounts,
+> monthly electricity bills stored in the cloud, next-month usage prediction
+> (Random Forest), a slab-tariff bill estimate, and unusual-usage alerts
+> (Isolation Forest) served by a FastAPI backend with a Continuous ML pipeline.
+> Those additions are described in `README.md` and `ARCHITECTURE.md`.
+
 ## Overview
 
 A mobile application that helps households track electricity meter consumption manually to avoid crossing electricity slab limits (e.g. 200 units).

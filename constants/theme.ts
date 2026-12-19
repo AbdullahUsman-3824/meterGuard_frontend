@@ -27,6 +27,15 @@ export const Colors = {
   },
 };
 
+export const Spacing = {
+  one: 4,
+  two: 8,
+  three: 12,
+  five: 20,
+};
+
+export const MaxContentWidth = 800;
+
 export const Fonts = Platform.select({
   ios: {
     /** iOS `UIFontDescriptorSystemDesignDefault` */

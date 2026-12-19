@@ -1,0 +1,170 @@
+import { zodResolver } from "@hookform/resolvers/zod";
+import { Link, useRouter } from "expo-router";
+import { useState } from "react";
+import { Controller, useForm } from "react-hook-form";
+import {
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { z } from "zod";
+import { Button } from "../../src/components/ui/Button";
+import { Input } from "../../src/components/ui/Input";
+import { ApiError, api } from "../../src/services/api";
+import { useAuthStore } from "../../src/store/useAuthStore";
+import { Colors, FontSize, FontWeight, Spacing } from "../../src/theme";
+
+const schema = z.object({
+  email: z.string().trim().min(1, "Email is required").email("Enter a valid email"),
+  password: z.string().min(1, "Password is required"),
+});
+
+type FormValues = z.infer<typeof schema>;
+
+export default function LoginScreen() {
+  const router = useRouter();
+  const setSession = useAuthStore((s) => s.setSession);
+  const [serverError, setServerError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const {
+    control,
+    handleSubmit,
+    formState: { errors },
+  } = useForm<FormValues>({
+    resolver: zodResolver(schema),
+    defaultValues: { email: "", password: "" },
+  });
+
+  async function onSubmit(values: FormValues) {
+    setLoading(true);
+    setServerError(null);
+    try {
+      const result = await api.login(values);
+      await setSession(result.access_token, result.user);
+      router.replace("/(tabs)");
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setServerError(
+          err.isNetworkError
+            ? "Cannot reach the server. Check that the backend URL is configured and the API is running."
+            : err.message,
+        );
+      } else {
+        setServerError("Something went wrong. Please try again.");
+      }
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <KeyboardAvoidingView
+      style={styles.screen}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    >
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <Text style={styles.brand}>MeterGuard</Text>
+        <Text style={styles.subtitle}>
+          Sign in to sync your bills and get cloud forecasts and usage alerts.
+        </Text>
+
+        <Controller
+          control={control}
+          name="email"
+          render={({ field: { onChange, onBlur, value } }) => (
+            <Input
+              label="Email"
+              value={value}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              error={errors.email?.message}
+              placeholder="you@example.com"
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+          )}
+        />
+        <Controller
+          control={control}
+          name="password"
+          render={({ field: { onChange, onBlur, value } }) => (
+            <Input
+              label="Password"
+              value={value}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              error={errors.password?.message}
+              placeholder="Your password"
+              secureTextEntry
+            />
+          )}
+        />
+
+        {serverError ? <Text style={styles.error}>{serverError}</Text> : null}
+
+        <Button
+          label="Sign In"
+          onPress={handleSubmit(onSubmit)}
+          loading={loading}
+          fullWidth
+        />
+
+        <View style={styles.footer}>
+          <Text style={styles.footerText}>New to MeterGuard? </Text>
+          <Link href="/(auth)/register" style={styles.link}>
+            Create an account
+          </Link>
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+    backgroundColor: Colors.background,
+  },
+  content: {
+    flexGrow: 1,
+    justifyContent: "center",
+    paddingHorizontal: Spacing.xl,
+    paddingVertical: Spacing.xxl,
+  },
+  brand: {
+    fontSize: FontSize.largeStat,
+    fontWeight: FontWeight.semiBold,
+    color: Colors.primary,
+    marginBottom: Spacing.xs,
+  },
+  subtitle: {
+    fontSize: FontSize.body,
+    color: Colors.textSecondary,
+    marginBottom: Spacing.xl,
+    lineHeight: 20,
+  },
+  error: {
+    color: Colors.danger,
+    fontSize: FontSize.body,
+    marginBottom: Spacing.md,
+  },
+  footer: {
+    flexDirection: "row",
+    justifyContent: "center",
+    marginTop: Spacing.xl,
+  },
+  footerText: {
+    color: Colors.textSecondary,
+    fontSize: FontSize.body,
+  },
+  link: {
+    color: Colors.primary,
+    fontSize: FontSize.body,
+    fontWeight: FontWeight.semiBold,
+  },
+});

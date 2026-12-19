@@ -34,8 +34,13 @@ This app should feel:
 - Use React Native with Expo
 - Use TypeScript
 - Use Zustand for state management
-- Use local storage only
-- No backend assumptions
+- Local meter/reading data stays in AsyncStorage; account, bills, forecast and
+  anomaly data come from the FastAPI backend repo
+  (https://github.com/FakharCh24/meterguard_backend, cloned locally as the
+  sibling folder `../meterguard_backend`) via `src/services/api.ts`
+- Never call `fetch` directly from screens; use the helpers in `src/services/api.ts`
+- Keep backend feature engineering (`app/services/features.py` in the backend
+  repo) shared between training and inference
 - Keep components modular
 - Prefer reusable UI primitives
 

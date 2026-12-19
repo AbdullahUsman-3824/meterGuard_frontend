@@ -1,50 +1,256 @@
-# Welcome to your Expo app 👋
+# MeterGuard — Electricity Bill Predictor & Usage Anomaly Detector
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+MeterGuard is a React Native (Expo) mobile app backed by a cloud FastAPI service
+and a Continuous ML pipeline. Users record their monthly electricity bills; the
+service predicts next month's consumption with a Random Forest, estimates the
+bill with a slab tariff calculator, and flags statistically unusual months with
+an Isolation Forest.
 
-## Get started
+The original offline meter/reading tracker (Dashboard, Meters, Analytics tabs)
+is still part of the app and keeps working without a network connection.
 
-1. Install dependencies
+---
 
-   ```bash
-   npm install
-   ```
+## Features
 
-2. Start the app
+- **Accounts** — register / login with email and password (JWT, PBKDF2-hashed passwords).
+- **Monthly bills** — add the month, units consumed and optional amount paid;
+  confirm the actual bill later so the forecast error is recorded as training feedback.
+- **Next-month forecast** — Random Forest regression on lag, moving-average,
+  seasonal and trend features; shows predicted units, slab-tariff bill estimate,
+  comparison with the same month last year, and the model version.
+- **Usage anomaly alerts** — Isolation Forest flags unusual months (per-user
+  model once 8+ months exist, global model before that); alerts can be marked
+  explained / unexplained.
+- **Offline-friendly mobile UI** — last successful forecast/bills/alerts are
+  cached on device and shown when the network is unavailable.
+- **Continuous ML** — GitHub Actions retrains on a schedule, applies a promotion
+  gate and publishes only improved models (in the backend repo).
 
-   ```bash
-   npx expo start
-   ```
+## Connected Repositories
 
-In the output, you'll find options to open the app in a
+| Repo | Contents | Local folder |
+|---|---|---|
+| [AbdullahUsman-3824/MeterGuard](https://github.com/AbdullahUsman-3824/MeterGuard) (this repo) | Expo mobile app, mobile CI | `MeterGuard/` |
+| [FakharCh24/meterguard_backend](https://github.com/FakharCh24/meterguard_backend) | FastAPI backend, ML pipeline, artifacts, backend CI/CML/deploy workflows | `meterguard_backend/` (sibling folder) |
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+The app talks to the backend only over HTTPS through `EXPO_PUBLIC_API_URL`
+(see `.env.example`); the two repos are deployed independently.
 
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+---
 
-## Get a fresh project
+## Repository Layout
 
-When you're ready, run:
-
-```bash
-npm run reset-project
+```
+MeterGuard/
+├── app/                      Expo Router screens
+│   ├── (auth)/login.tsx      Login screen
+│   ├── (auth)/register.tsx   Registration screen
+│   ├── (tabs)/index.tsx      Dashboard (meter tracking + forecast card)
+│   ├── (tabs)/bills.tsx      Bills + forecast + sign out
+│   ├── (tabs)/alerts.tsx     Anomaly alerts
+│   ├── (tabs)/meters.tsx     Meters (offline tracker)
+│   ├── (tabs)/analytics.tsx  Analytics (offline tracker)
+│   ├── bills/add.tsx         Add monthly bill (modal)
+│   └── bills/[id]/actual.tsx Confirm actual bill (modal)
+├── src/
+│   ├── components/ml/PredictionCard.tsx
+│   ├── components/ui/        Buttons, inputs, cards, empty states
+│   ├── hooks/useRemoteData.ts  Server data hooks + offline snapshot cache
+│   ├── services/api.ts       Typed API client (Bearer auth, timeout, ApiError)
+│   ├── services/authStorage.ts Session + snapshot persistence
+│   ├── store/useAuthStore.ts Auth state (Zustand)
+│   ├── store/useAppStore.ts  Local meters/readings state
+│   ├── utils/                format.ts, calculations.ts, confirm.ts
+│   └── theme/                Colors, spacing, typography
+├── .github/workflows/        mobile-ci.yml (type-check, lint, Jest)
+└── docs/                     TEST_PLAN.md, USER_GUIDE.md, DEMO_SCRIPT.md, DEPLOYMENT.md
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+---
 
-## Learn more
+## Tech Stack (free tier only)
 
-To learn more about developing your project with Expo, look at the following resources:
+| Layer | Choice | Cost |
+|---|---|---|
+| Mobile app | React Native + Expo SDK 54 (Expo Router, Zustand, react-hook-form + zod) | $0 |
+| Backend API | Python 3.12, FastAPI, SQLAlchemy 2, Uvicorn (Docker) | $0 |
+| Database | PostgreSQL (Supabase or Neon free tier); SQLite for local dev/tests | $0 |
+| ML | scikit-learn RandomForestRegressor + IsolationForest, joblib | $0 |
+| Model hosting | Hugging Face Spaces (Docker SDK, port 7860) | $0 |
+| Image registry | GitHub Container Registry (GHCR) | $0 |
+| CI/CD + CML | GitHub Actions (CI, scheduled retraining, deploy) | $0 |
+| Uptime | UptimeRobot HTTP monitor on `/health` (also keeps the Space awake) | $0 |
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+---
 
-## Join the community
+## Quick Start (Local)
 
-Join our community of developers creating universal apps.
+### 1. Backend (separate repo, clone as a sibling folder)
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+```bash
+git clone https://github.com/FakharCh24/meterguard_backend.git
+cd meterguard_backend
+python -m venv .venv
+# Windows: .venv\Scripts\activate
+# macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+
+# Train the initial models (writes artifacts/)
+python -m ml.train
+
+# Run the API on http://localhost:8000
+uvicorn app.main:app --reload --port 8000
+```
+
+- Interactive API docs: http://localhost:8000/docs
+- Health check: http://localhost:8000/health
+- Without `DATABASE_URL` a local SQLite file (`meterguard.db`) is used.
+
+### 2. Mobile app
+
+```bash
+# from the MeterGuard/ folder
+npm install
+```
+
+Create a `.env` file pointing to the backend:
+
+```bash
+# Android emulator (host machine loopback)
+EXPO_PUBLIC_API_URL=http://10.0.2.2:8000
+# iOS simulator / web
+# EXPO_PUBLIC_API_URL=http://localhost:8000
+```
+
+```bash
+npx expo start
+```
+
+### 3. Tests
+
+```bash
+# Backend (15 tests) — from the meterguard_backend repo
+python -m pytest -q
+
+# Mobile (type-check, lint, 15 Jest tests) — from this repo
+npx tsc --noEmit
+npm run lint
+npm test
+```
+
+---
+
+## API Overview
+
+Base path: `/api/v1` (except health). Authenticated routes need `Authorization: Bearer <token>`.
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| POST | `/auth/register` | — | Create account (`email`, `password`, `name`, `household_size`) → token |
+| POST | `/auth/login` | — | Login → token + user |
+| GET | `/auth/me` | ✓ | Current user |
+| POST | `/bills` | ✓ | Add monthly bill (`billing_month` YYYY-MM, `units`, optional `amount_paid`) |
+| GET | `/bills` | ✓ | List own bills, newest first |
+| POST | `/bills/{id}/actual` | ✓ | Confirm actual units/amount; records prediction feedback |
+| GET | `/predictions/next-month` | ✓ | Forecast + slab-tariff bill estimate (needs 6+ months) |
+| GET | `/anomalies` | ✓ | Anomaly alerts for the user |
+| PATCH | `/anomalies/{id}` | ✓ | Mark alert `explained` / `unexplained` |
+| GET | `/model-info` | — | Deployed model versions and metrics |
+| GET | `/health` | — | Service, database and model status |
+
+Structured error codes: `validation_error`, `email_taken`, `invalid_credentials`,
+`duplicate_month`, `insufficient_history`, `model_unavailable`.
+
+Example:
+
+```bash
+curl -X POST http://localhost:8000/api/v1/auth/register \
+  -H "Content-Type: application/json" \
+  -d '{"email":"demo@example.com","password":"demo123","name":"Demo","household_size":4}'
+```
+
+---
+
+## ML Pipeline & Continuous ML
+
+**Prediction (Random Forest).** Features: `lag_1..3`, moving averages `ma_3/6/12`,
+month-of-year `sin/cos`, `trend_months`, `household_size`. Evaluation uses a
+chronological 80/20 split and compares against a persistence baseline (last
+month's units).
+
+**Anomaly detection (Isolation Forest).** Features: units, deviation from the
+3-month rolling average (absolute and ratio), seasonal residual ratio, z-score,
+month `sin/cos`. At inference the API trains a small per-user model once a user
+has 8+ months, otherwise uses the global model trained by the pipeline.
+
+**Current baseline report** (`artifacts/last_report.json` in the backend repo):
+
+| Metric | Value |
+|---|---|
+| Consumption RF MAE / RMSE / MAPE | 15.59 units / 20.164 / 6.18% |
+| Persistence baseline MAE / RMSE | 26.489 / 32.836 |
+| Anomaly precision / recall / F1 | 0.333 / 0.833 / 0.476 |
+
+**Promotion gate.** A candidate replaces the deployed model only if it beats the
+persistence baseline, improves validation MAE by more than 1%, does not worsen
+RMSE, and anomaly F1 is at least as good as the deployed model. Version numbers
+bump minor on promotion (`1.0.0 → 1.1.0`) and are stored in `metadata.json`
+together with artifact SHA-256 checksums (verified on load).
+
+**Continuous ML workflow** (`cml.yml` in the backend repo): runs weekly
+(Monday 03:00 UTC) and on manual dispatch (`force` input available for demos).
+It trains on synthetic data plus real user bills exported from `DATABASE_URL`
+when that secret is set, prints the report to the Actions summary, uploads the
+report as an artifact, and commits promoted artifacts back to the branch. The
+deploy workflow then ships the new model.
+
+---
+
+## Deployment
+
+Full step-by-step instructions are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+In short:
+
+1. Create a free PostgreSQL database (Supabase or Neon) → `DATABASE_URL`.
+2. Create a Hugging Face account + write token (`HF_TOKEN`) and a Docker Space
+   (`HF_SPACE_ID`, e.g. `yourname/meterguard-api`).
+3. In the **backend repo** (`FakharCh24/meterguard_backend`) add secrets:
+   `HF_TOKEN`, `HF_SPACE_ID`, `DATABASE_URL`, `JWT_SECRET`.
+4. Push to the backend repo's default branch (`main`): its `deploy.yml` builds
+   the Docker image, pushes it to GHCR, uploads the backend to the Space, sets
+   its secrets and smoke-tests `https://<space>.hf.space/health`.
+5. Point this app's `EXPO_PUBLIC_API_URL` (in `.env`) at the Space URL.
+6. Add a UptimeRobot HTTP(s) monitor on `https://<space>.hf.space/health`
+   (5-minute interval).
+
+**Rollback.** Every image is tagged with its commit SHA in GHCR, and the Space
+keeps its own revision history (Settings → Files/Commits) — restore a previous
+revision there, or revert the promotion commit on the branch and let
+`deploy.yml` redeploy.
+
+---
+
+## Team & Work Division
+
+| Role | Member | Responsibility |
+|---|---|---|
+| Cloud / DevOps | M. Abdullah Usman | GitHub Actions (CI, CML, deploy), Docker, Spaces/GHCR, uptime monitoring |
+| Backend | M. Fakhir Ashraf | FastAPI endpoints, auth, database models, tariff service |
+| ML Engineer | Sundas Razzaq | Feature engineering, Random Forest / Isolation Forest training, promotion gate |
+| Mobile Engineer | Shahryar Ahmad Adil | Expo app screens, API client, auth flow, forecast and alerts UI |
+| QA & Documentation | Talha Inam Ullah | Test plan, automated tests, user guide, demo script, README |
+
+More docs: [backend README](https://github.com/FakharCh24/meterguard_backend#readme),
+[docs/TEST_PLAN.md](docs/TEST_PLAN.md), [docs/USER_GUIDE.md](docs/USER_GUIDE.md),
+[docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md), [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
+---
+
+## Data & Disclaimer
+
+The bundled training CSV is synthetic household data generated by
+`ml/generate_data.py` in the backend repo. The tariff in `tariff.json` there is
+an example slab structure, not a real utility company's tariff. Anomaly alerts
+flag statistically unusual consumption and are **not** proof of a fault, meter
+issue or tampering.
