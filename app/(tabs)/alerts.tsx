@@ -12,11 +12,11 @@ import {
 import { Button } from "../../src/components/ui/Button";
 import { Card } from "../../src/components/ui/Card";
 import { EmptyState } from "../../src/components/ui/EmptyState";
-import { useAnomalies, useBills } from "../../src/hooks/useRemoteData";
+import { useAnomalyHistory, useBills } from "../../src/hooks/useRemoteData";
 import { ApiError, api } from "../../src/services/api";
 import { useAuthStore } from "../../src/store/useAuthStore";
 import { Colors, FontSize, FontWeight, Spacing } from "../../src/theme";
-import type { Anomaly } from "../../src/types";
+import type { AnomalyHistoryItem } from "../../src/types";
 import { formatMonthLabel, formatNumber } from "../../src/utils/format";
 
 // Mirrors the backend default for settings.min_anomaly_months.
@@ -24,7 +24,7 @@ const MIN_ANOMALY_MONTHS = 8;
 
 export default function AlertsScreen() {
   const token = useAuthStore((s) => s.token);
-  const anomalies = useAnomalies();
+  const anomalies = useAnomalyHistory();
   const bills = useBills();
   const reloadAnomalies = anomalies.reload;
   const reloadBills = bills.reload;
@@ -38,7 +38,7 @@ export default function AlertsScreen() {
     }, [reloadAnomalies, reloadBills]),
   );
 
-  async function toggleStatus(anomaly: Anomaly) {
+  async function toggleStatus(anomaly: AnomalyHistoryItem) {
     if (!token) return;
     setBusyId(anomaly.id);
     setActionError(null);
@@ -59,6 +59,8 @@ export default function AlertsScreen() {
   }
 
   const items = anomalies.data ?? [];
+  const active = items.filter((a) => a.resolved_at === null);
+  const resolved = items.filter((a) => a.resolved_at !== null);
   const billCount = bills.data?.length ?? 0;
   const needsMoreHistory =
     bills.data !== null && items.length === 0 && billCount < MIN_ANOMALY_MONTHS;
@@ -108,39 +110,93 @@ export default function AlertsScreen() {
           />
         )
       ) : (
-        items.map((anomaly: Anomaly) => (
-          <Card key={anomaly.id} style={styles.card}>
-            <View style={styles.headerRow}>
-              <Text style={styles.month}>
-                {formatMonthLabel(anomaly.billing_month)}
-              </Text>
-              <View
-                style={[
-                  styles.badge,
-                  anomaly.status === "explained"
-                    ? styles.badgeExplained
-                    : styles.badgeAnomaly,
-                ]}
-              >
-                <Text style={styles.badgeText}>
-                  {anomaly.status === "explained" ? "EXPLAINED" : "ANOMALY"}
-                </Text>
+        <>
+          {active.length === 0 ? (
+            <Card style={styles.card}>
+              <View style={styles.calmRow}>
+                <Ionicons
+                  name="shield-checkmark-outline"
+                  size={22}
+                  color={Colors.success}
+                />
+                <Text style={styles.calmText}>No active alerts right now.</Text>
               </View>
-            </View>
-            <Text style={styles.units}>{formatNumber(anomaly.units)} units</Text>
-            <Text style={styles.explanation}>{anomaly.explanation}</Text>
-            <Text style={styles.meta}>
-              Anomaly score {anomaly.anomaly_score.toFixed(3)} - model v{anomaly.model_version}
-            </Text>
-            <Button
-              label={anomaly.status === "explained" ? "Mark unexplained" : "Mark explained"}
-              variant="secondary"
-              onPress={() => toggleStatus(anomaly)}
-              loading={busyId === anomaly.id}
-              style={styles.action}
-            />
-          </Card>
-        ))
+            </Card>
+          ) : (
+            active.map((anomaly) => (
+              <Card key={anomaly.id} style={styles.card}>
+                <View style={styles.headerRow}>
+                  <Text style={styles.month}>
+                    {formatMonthLabel(anomaly.billing_month)}
+                  </Text>
+                  <View
+                    style={[
+                      styles.badge,
+                      anomaly.status === "explained"
+                        ? styles.badgeExplained
+                        : styles.badgeAnomaly,
+                    ]}
+                  >
+                    <Text style={styles.badgeText}>
+                      {anomaly.status === "explained" ? "EXPLAINED" : "ANOMALY"}
+                    </Text>
+                  </View>
+                </View>
+                <Text style={styles.units}>{formatNumber(anomaly.units)} units</Text>
+                <Text style={styles.explanation}>{anomaly.explanation}</Text>
+                <Text style={styles.meta}>
+                  Anomaly score {anomaly.anomaly_score.toFixed(3)} - model v
+                  {anomaly.model_version}
+                </Text>
+                <Button
+                  label={
+                    anomaly.status === "explained" ? "Mark unexplained" : "Mark explained"
+                  }
+                  variant="secondary"
+                  onPress={() => toggleStatus(anomaly)}
+                  loading={busyId === anomaly.id}
+                  style={styles.action}
+                />
+              </Card>
+            ))
+          )}
+
+          {resolved.length > 0 ? (
+            <Card title={`PAST ALERTS (${resolved.length})`} style={styles.pastCard}>
+              {resolved.map((anomaly, index) => (
+                <View
+                  key={anomaly.id}
+                  style={[
+                    styles.pastRow,
+                    index < resolved.length - 1 && styles.pastRowBorder,
+                  ]}
+                >
+                  <View style={styles.headerRow}>
+                    <Text style={styles.pastMonth}>
+                      {formatMonthLabel(anomaly.billing_month)}
+                    </Text>
+                    <Text style={styles.pastTag}>RESOLVED</Text>
+                  </View>
+                  <Text style={styles.pastUnits}>
+                    {formatNumber(anomaly.units)} units
+                  </Text>
+                  <Text style={styles.explanation}>{anomaly.explanation}</Text>
+                  <Text style={styles.meta}>
+                    Resolved{" "}
+                    {anomaly.resolved_at
+                      ? new Date(anomaly.resolved_at).toLocaleDateString("en-PK", {
+                          day: "numeric",
+                          month: "short",
+                          year: "numeric",
+                        })
+                      : "-"}{" "}
+                    - no longer flagged as unusual
+                  </Text>
+                </View>
+              ))}
+            </Card>
+          ) : null}
+        </>
       )}
 
       {actionError ? <Text style={styles.errorText}>{actionError}</Text> : null}
@@ -170,6 +226,15 @@ const styles = StyleSheet.create({
   },
   card: {
     marginBottom: Spacing.lg,
+  },
+  calmRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.sm,
+  },
+  calmText: {
+    fontSize: FontSize.body,
+    color: Colors.textPrimary,
   },
   headerRow: {
     flexDirection: "row",
@@ -217,6 +282,33 @@ const styles = StyleSheet.create({
   action: {
     marginTop: Spacing.md,
     alignSelf: "flex-start",
+  },
+  pastCard: {
+    marginBottom: Spacing.lg,
+  },
+  pastRow: {
+    paddingVertical: Spacing.sm,
+  },
+  pastRowBorder: {
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+  },
+  pastMonth: {
+    fontSize: FontSize.body,
+    fontWeight: FontWeight.semiBold,
+    color: Colors.textPrimary,
+  },
+  pastTag: {
+    fontSize: FontSize.caption,
+    fontWeight: FontWeight.medium,
+    color: Colors.textSecondary,
+    letterSpacing: 0.5,
+  },
+  pastUnits: {
+    fontSize: FontSize.body,
+    fontWeight: FontWeight.medium,
+    color: Colors.textPrimary,
+    marginBottom: 2,
   },
   errorText: {
     color: Colors.danger,

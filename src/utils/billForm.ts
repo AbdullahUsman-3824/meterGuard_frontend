@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ApiError } from "../services/api";
-import { isFutureMonth, isValidMonth } from "./format";
+import { isFutureMonth, isMonthTooOld, isValidMonth } from "./format";
 
 export const billFormSchema = z.object({
   billingMonth: z
@@ -10,7 +10,11 @@ export const billFormSchema = z.object({
       (v) => isValidMonth(v),
       "Use the format YYYY-MM, for example 2026-11",
     )
-    .refine((v) => !isFutureMonth(v), "Billing month cannot be in the future"),
+    .refine((v) => !isFutureMonth(v), "Billing month cannot be in the future")
+    .refine(
+      (v) => !isMonthTooOld(v),
+      "Billing month cannot be before 2000-01",
+    ),
   units: z
     .string()
     .refine(
@@ -37,6 +41,9 @@ export function billErrorMessage(err: ApiError): string {
   }
   if (err.code === "future_month") {
     return "Billing month cannot be in the future.";
+  }
+  if (err.code === "month_too_old") {
+    return "Billing month is too old. Use 2000-01 or later.";
   }
   return err.message;
 }

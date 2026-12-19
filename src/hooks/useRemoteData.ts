@@ -85,8 +85,12 @@ export function usePrediction() {
   return useRemoteData("prediction", api.getPrediction);
 }
 
-export function useAnomalies() {
-  return useRemoteData("anomalies", api.listAnomalies);
+export function useAnomalyHistory() {
+  return useRemoteData("anomaly_history", api.listAnomalyHistory);
+}
+
+export function usePredictionHistory() {
+  return useRemoteData("prediction_history", api.getPredictionHistory);
 }
 
 export function useBills() {

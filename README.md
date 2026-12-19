@@ -15,29 +15,42 @@ as well; the last downloaded copy is cached on the phone for offline viewing.
 ## Features
 
 - **Accounts** — register / login with email and password (JWT, PBKDF2-hashed passwords).
+  From the Bills tab → **Account**, users can edit their name and household
+  size, change their password (other devices are signed out), or permanently
+  delete their account and all of its data. Repeated wrong passwords at login
+  are rate-limited by the server.
 - **Monthly bills** — add the month, units consumed and optional amount paid;
   edit or delete any bill (with confirmation); confirm the actual bill later so
-  the forecast error is recorded as training feedback.
+  the forecast error is recorded as training feedback. Months before `2000-01`
+  or in the future are rejected.
+- **Bill calculator** — enter any units to see the estimated bill with the
+  slab breakdown. Nothing is saved.
 - **Meters & readings** — meters and readings are stored on the account via the
   backend (add / edit / delete, with server-side reading checks). Data saved on
   the phone by older app versions is offered for a one-time upload after login.
 - **Next-month forecast** — Random Forest regression on lag, moving-average,
   seasonal and trend features; shows predicted units, slab-tariff bill estimate,
   comparison with the same month last year, and the model version.
+- **Forecast vs actual history** — the Analytics tab lists each month's actual
+  units and bill next to the forecast (and the difference). Past months with no
+  saved forecast are filled in from earlier bills and marked backfilled.
 - **Usage anomaly alerts** — Isolation Forest flags unusual months (per-user
   model once 8+ months exist, global model before that); alerts can be marked
-  explained / unexplained.
-- **Offline-friendly mobile UI** — the last successful forecast, bills, alerts,
-  meters and readings are cached on device and shown when the network is
-  unavailable. Signing out (or an expired token) clears the cached account data.
+  explained / unexplained. Past alerts that are no longer unusual are kept in a
+  **Past alerts** section with the date they were resolved.
+- **Offline-friendly mobile UI** — the last successful forecast, forecast
+  history, bills, alerts, meters and readings are cached on device and shown
+  when the network is unavailable. Signing out (or an expired token) clears the
+  cached account data.
 - **Continuous ML** — GitHub Actions retrains on a schedule, applies a promotion
-  gate and publishes only improved models (in the backend repo).
+  gate and commits only improved models (in the backend repo); the backend is
+  restarted/pulled to use a new model.
 
 ## Connected Repositories
 
 | Repo | Contents | Local folder |
 |---|---|---|
-| [AbdullahUsman-3824/MeterGuard](https://github.com/AbdullahUsman-3824/MeterGuard) (this repo) | Expo mobile app, mobile CI | `MeterGuard/` |
+| [AbdullahUsman-3824/meterGuard_frontend](https://github.com/AbdullahUsman-3824/meterGuard_frontend) (this repo) | Expo mobile app, mobile CI | `MeterGuard/` |
 | [FakharCh24/meterguard_backend](https://github.com/FakharCh24/meterguard_backend) | FastAPI backend, ML pipeline, artifacts, backend CI/CML/deploy workflows | `meterguard_backend/` (sibling folder) |
 
 The app talks to the backend only over HTTPS through `EXPO_PUBLIC_API_URL`
@@ -53,19 +66,23 @@ MeterGuard/
 │   ├── (auth)/login.tsx      Login screen
 │   ├── (auth)/register.tsx   Registration screen
 │   ├── (tabs)/index.tsx      Dashboard (meter tracking + forecast card)
-│   ├── (tabs)/bills.tsx      Bills + forecast + sign out
-│   ├── (tabs)/alerts.tsx     Anomaly alerts
+│   ├── (tabs)/bills.tsx      Bills + forecast + calculator/account buttons
+│   ├── (tabs)/alerts.tsx     Active and past anomaly alerts
 │   ├── (tabs)/meters.tsx     Meters (synced to account)
-│   ├── (tabs)/analytics.tsx  Analytics
+│   ├── (tabs)/analytics.tsx  Forecast vs actual history + meter analytics
+│   ├── account.tsx           Profile, change password, delete account
 │   ├── bills/add.tsx         Add monthly bill (modal)
+│   ├── bills/calculate.tsx   Bill calculator (modal, nothing saved)
 │   ├── bills/[id]/edit.tsx   Edit bill (modal)
 │   ├── bills/[id]/actual.tsx Confirm actual bill (modal)
 │   ├── meters/add.tsx        Add meter + opening reading (modal)
 │   ├── meters/[id]/edit.tsx  Edit meter (modal)
-│   ├── meters/[id]/readings.tsx Reading history
-│   └── readings/add.tsx      Add reading (modal)
+│   ├── meters/[id]/readings.tsx Reading history (edit/delete readings)
+│   ├── readings/add.tsx      Add reading (modal)
+│   └── readings/[id]/edit.tsx Edit reading (modal)
 ├── src/
 │   ├── components/ml/PredictionCard.tsx
+│   ├── components/ml/PredictionHistoryCard.tsx
 │   ├── components/ui/        Buttons, inputs, cards, empty states
 │   ├── hooks/useRemoteData.ts  Server data hooks + offline snapshot cache
 │   ├── hooks/useLocalDataUpload.ts  One-time upload prompt for phone data
@@ -75,7 +92,7 @@ MeterGuard/
 │   ├── services/migration.ts Upload of legacy phone meters/readings
 │   ├── store/useAuthStore.ts Auth state (Zustand)
 │   ├── store/useAppStore.ts  Meters/readings state (server-backed + cache)
-│   ├── utils/                format.ts, calculations.ts, confirm.ts, billForm.ts
+│   ├── utils/                format.ts, calculations.ts, confirm.ts, billForm.ts, readingForm.ts
 │   └── theme/                Colors, spacing, typography
 ├── .github/workflows/        mobile-ci.yml (type-check, lint, Jest)
 └── docs/                     TEST_PLAN.md, USER_GUIDE.md, DEMO_SCRIPT.md, DEPLOYMENT.md
@@ -147,7 +164,7 @@ npx expo start
 # Backend (pytest) — from the meterguard_backend repo
 python -m pytest -q
 
-# Mobile (type-check, lint, 36 Jest tests) — from this repo
+# Mobile (type-check, lint, 57 Jest tests) — from this repo
 npx tsc --noEmit
 npm run lint
 npm test
@@ -162,27 +179,34 @@ Base path: `/api/v1` (except health). Authenticated routes need `Authorization: 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
 | POST | `/auth/register` | — | Create account (`email`, `password`, `name`, `household_size`) → token |
-| POST | `/auth/login` | — | Login → token + user |
+| POST | `/auth/login` | — | Login → token + user (429 `too_many_attempts` after 5 wrong passwords in 15 minutes) |
 | GET | `/auth/me` | ✓ | Current user |
+| PATCH | `/auth/me` | ✓ | Update `name` / `household_size` → updated user |
+| POST | `/auth/change-password` | ✓ | Change password with `current_password` + `new_password` → new token (old tokens stop working) |
+| DELETE | `/auth/me` | ✓ | Delete account and all its data (`{"password": "..."}` body, 204) |
 | POST | `/bills` | ✓ | Add monthly bill (`billing_month` YYYY-MM, `units`, optional `amount_paid`) |
 | GET | `/bills` | ✓ | List own bills, newest first |
+| GET | `/bills/calculate?units=` | ✓ | Estimate a bill with slab breakdown for any units (nothing saved) |
 | PATCH | `/bills/{id}` | ✓ | Edit billing month, units or amount paid (`amount_paid: null` clears it) |
 | DELETE | `/bills/{id}` | ✓ | Delete a bill (204) |
 | POST | `/bills/{id}/actual` | ✓ | Confirm actual units/amount; records prediction feedback |
 | GET/POST | `/meters` | ✓ | List / create meters (`name`, `meter_number`, `safe_limit`, `billing_cycle_start_day`) |
 | GET/PATCH/DELETE | `/meters/{id}` | ✓ | Read / edit / delete a meter (delete also removes its readings) |
 | GET/POST | `/meters/{id}/readings` | ✓ | List / add readings (`reading`, `recorded_at`) |
-| DELETE | `/meters/{id}/readings/{reading_id}` | ✓ | Delete a reading (no edit API — delete and re-add) |
+| PATCH/DELETE | `/meters/{id}/readings/{reading_id}` | ✓ | Edit reading value/date (same 422 rules as add) / delete |
 | GET | `/predictions/next-month` | ✓ | Forecast + slab-tariff bill estimate (needs 6+ months) |
-| GET | `/anomalies` | ✓ | Anomaly alerts for the user |
+| GET | `/predictions/history?months=` | ✓ | Actual vs predicted units/bills per month, oldest first (backfilled months flagged) |
+| GET | `/anomalies` | ✓ | Active anomaly alerts for the user |
+| GET | `/anomalies/history` | ✓ | Active and past alerts (`resolved_at` is null while active) |
 | PATCH | `/anomalies/{id}` | ✓ | Mark alert `explained` / `unexplained` |
 | GET | `/model-info` | — | Deployed model versions and metrics |
 | GET | `/health` | — | Service, database and model status |
 
 Structured error codes: `validation_error`, `email_taken`, `invalid_credentials`,
-`unauthenticated`, `invalid_token`, `duplicate_month`, `future_month`,
-`bill_not_found`, `duplicate_meter_number`, `reading_decreased`,
-`reading_exceeds_later`, `reading_in_future`, `insufficient_history`,
+`unauthenticated`, `invalid_token`, `wrong_password`, `too_many_attempts`,
+`duplicate_month`, `future_month`, `month_too_old`, `bill_not_found`,
+`duplicate_meter_number`, `reading_decreased`, `reading_exceeds_later`,
+`reading_in_future`, `reading_not_found`, `insufficient_history`,
 `model_unavailable`.
 
 Example:
@@ -226,7 +250,8 @@ together with artifact SHA-256 checksums (verified on load).
 It trains on synthetic data plus real user bills exported from `DATABASE_URL`
 when that secret is set, prints the report to the Actions summary, uploads the
 report as an artifact, and commits promoted artifacts back to the branch. The
-deploy workflow then ships the new model.
+CML workflow does not deploy them; pull the branch and restart the backend to
+use a new model.
 
 ---
 
@@ -240,9 +265,10 @@ In short:
    (`HF_SPACE_ID`, e.g. `yourname/meterguard-api`).
 3. In the **backend repo** (`FakharCh24/meterguard_backend`) add secrets:
    `HF_TOKEN`, `HF_SPACE_ID`, `DATABASE_URL`, `JWT_SECRET`.
-4. Push to the backend repo's default branch (`main`): its `deploy.yml` builds
-   the Docker image, pushes it to GHCR, uploads the backend to the Space, sets
-   its secrets and smoke-tests `https://<space>.hf.space/health`.
+4. **Cloud deployment is switched off for now.** The backend repo's `deploy.yml`
+   runs only by hand from the Actions tab; when run, it builds the Docker image,
+   pushes it to GHCR, uploads the backend to the Space, sets its secrets and
+   smoke-tests `https://<space>.hf.space/health`.
 5. Point this app's `EXPO_PUBLIC_API_URL` (in `.env`) at the Space URL.
 6. Add a UptimeRobot HTTP(s) monitor on `https://<space>.hf.space/health`
    (5-minute interval).

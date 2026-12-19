@@ -202,28 +202,39 @@ type AppState = {
 
 - **Mobile app (Expo / React Native)**
   - Auth screens: `app/(auth)/login.tsx`, `app/(auth)/register.tsx`
+  - Account screen: `app/account.tsx` (edit profile, change password,
+    delete account with password confirmation)
   - Bills tab: `app/(tabs)/bills.tsx`, add form `app/bills/add.tsx`,
+    calculator `app/bills/calculate.tsx`,
     edit form `app/bills/[id]/edit.tsx`,
     confirm-actual form `app/bills/[id]/actual.tsx`
-  - Alerts tab: `app/(tabs)/alerts.tsx`
+  - Alerts tab: `app/(tabs)/alerts.tsx` (active alerts + past/resolved alerts)
+  - Analytics tab: `app/(tabs)/analytics.tsx` (forecast-vs-actual history card
+    `src/components/ml/PredictionHistoryCard.tsx` plus meter analytics)
   - Forecast card on Dashboard and Bills tab: `src/components/ml/PredictionCard.tsx`
+  - Reading edit form: `app/readings/[id]/edit.tsx` (shared schema in
+    `src/utils/readingForm.ts`)
   - API client: `src/services/api.ts` (Bearer token, JSON, 12s timeout, `ApiError`,
-    meter/reading field mappers, logs out on 401 `invalid_token`/`unauthenticated`)
+    meter/reading field mappers, logs out on 401 `invalid_token`/`unauthenticated`
+    only — 403/429 password errors leave the session alone)
   - Session storage: `src/services/authStorage.ts` + `src/store/useAuthStore.ts`
     (sign-out clears `mg_snapshot_*` and the server meter/reading cache)
   - Data hooks with offline snapshot fallback: `src/hooks/useRemoteData.ts`
+    (`prediction`, `prediction_history`, `bills`, `anomaly_history`)
   - Meters & readings (server-backed): `src/store/useAppStore.ts`,
     `src/services/storage.ts` (server cache + legacy phone data + upload progress),
     `src/services/migration.ts` + `src/hooks/useLocalDataUpload.ts`
 - **Backend repo (`FakharCh24/meterguard_backend`, repo root, FastAPI)**
-  - Auth: `/api/v1/auth/register`, `/api/v1/auth/login`, `/api/v1/auth/me`
-  - Bills: `POST/GET /api/v1/bills`, `PATCH/DELETE /api/v1/bills/{id}`,
-    `POST /api/v1/bills/{id}/actual`
+  - Auth: `/api/v1/auth/register`, `/api/v1/auth/login`, `GET/PATCH /api/v1/auth/me`,
+    `POST /api/v1/auth/change-password`, `DELETE /api/v1/auth/me`
+  - Bills: `POST/GET /api/v1/bills`, `GET /api/v1/bills/calculate`,
+    `PATCH/DELETE /api/v1/bills/{id}`, `POST /api/v1/bills/{id}/actual`
   - Meters: `GET/POST /api/v1/meters`, `GET/PATCH/DELETE /api/v1/meters/{id}`
   - Readings: `GET/POST /api/v1/meters/{id}/readings`,
-    `DELETE /api/v1/meters/{id}/readings/{reading_id}`
-  - ML: `GET /api/v1/predictions/next-month`, `GET/PATCH /api/v1/anomalies`,
-    `GET /api/v1/model-info`
+    `PATCH/DELETE /api/v1/meters/{id}/readings/{reading_id}`
+  - ML: `GET /api/v1/predictions/next-month`, `GET /api/v1/predictions/history`,
+    `GET /api/v1/anomalies`, `GET /api/v1/anomalies/history`,
+    `PATCH /api/v1/anomalies/{id}`, `GET /api/v1/model-info`
   - Health: `/health` (database + loaded model status)
   - Shared feature engineering: `app/services/features.py` (used by training and serving)
   - Tariff calculator: `app/services/tariff.py` + `tariff.json`
@@ -235,8 +246,8 @@ type AppState = {
 - **DevOps**
   - Mobile repo: `.github/workflows/mobile-ci.yml`: tsc, lint, Jest
   - Backend repo: `backend-ci.yml` (pytest), `cml.yml` (scheduled retrain,
-    promotion gate, commit and deploy dispatch), `deploy.yml` (Docker image to
-    GHCR + sync to Hugging Face Space)
+    promotion gate, commits promoted artifacts only), `deploy.yml` (Docker image
+    to GHCR + sync to Hugging Face Space; manual dispatch only for now)
 
 ## Request Flow (Bills / ML)
 
@@ -262,7 +273,7 @@ predictions(id, user_id, target_month, predicted_units, estimated_bill,
             model_version, actual_units, actual_bill, prediction_error,
             actualized_at, created_at) -- unique(user_id, target_month)
 anomaly_flags(id, user_id, billing_month, units, anomaly_score, status,
-              explanation, model_version, detected_at)
+              explanation, model_version, detected_at, resolved_at)
 model_versions(id, name, version, metrics_json, created_at)
 ```
 
@@ -274,5 +285,5 @@ Expo mobile app ──HTTPS──▶ Hugging Face Space (Docker, FastAPI, port 7
                                    ▼
                           Supabase / Neon PostgreSQL
 GitHub Actions ──build──▶ GHCR image (ghcr.io/<owner>/<repo>-backend)
-Backend repo Actions ──retrain──▶ artifacts/* -> deploy workflow (backend repo)
+Backend repo Actions ──retrain──▶ commits artifacts/* only (backend restarted to load; deploy.yml is manual)
 ```

@@ -29,7 +29,14 @@ Alerts and forecasts are estimates, not official utility statements.
 4. Tap **Save Bill**.
 
 Each month can only be recorded once per account, and a billing month cannot
-be in the future.
+be in the future or before `2000-01`.
+
+## Bill calculator
+
+Bills tab → **Bill Calculator**. Enter any number of units (0 to 100,000) and
+tap **Calculate Bill** to see the estimated monthly bill with the energy
+charge, fixed monthly charge and the slab breakdown. The calculator uses the
+example tariff and **nothing is saved** to your account.
 
 ## Editing and deleting bills
 
@@ -52,6 +59,20 @@ and alerts update the next time you open the Alerts tab.
   - the model version used.
 - Pull down to refresh at any time.
 
+## Forecast vs actual history
+
+Open the **Analytics** tab to compare forecasts with what really happened.
+The **Forecast vs Actual** card lists every month newest-first with:
+
+- the actual units and the predicted units,
+- the difference (actual minus forecast),
+- the actual bill and the estimated bill,
+- the model version used.
+
+Past months that never had a saved forecast are calculated from your earlier
+bills and marked **BACKFILLED** — nothing extra is stored. This card works even
+if you have not added any meters.
+
 ## Confirming the actual bill
 
 After you receive the real bill for a predicted month:
@@ -69,6 +90,10 @@ After you receive the real bill for a predicted month:
   explanation (e.g. "X% above the 3-month average").
 - If you know why usage was high (guests, new appliance, AC), tap
   **Mark explained**. Tap again to undo.
+- If a flagged month stops being unusual (for example after you edit or delete
+  a bill), it moves to the **Past alerts** section with the date it was
+  resolved. Past alerts are read-only; when no alerts are active the tab says
+  "No active alerts right now."
 - Alerts flag unusual patterns only — they are not proof of a fault, meter
   issue, or tampering.
 
@@ -84,10 +109,12 @@ device you log in on. Adding, editing, and deleting them needs a connection.
 - **Dashboard** → **Add Reading** logs a new meter reading. The server rejects
   a reading that is lower than an earlier reading, higher than a later one, or
   dated in the future; the reason is shown under the reading field.
-- Readings cannot be edited — delete the wrong one in **View reading history**
-  and add it again.
-- Deleting a meter also deletes all of its readings. Both actions ask for
-  confirmation first.
+- To fix a wrong reading, open **View reading history** and tap the pencil icon
+  next to it. Change the value or date and tap **Save Changes**. The server
+  still rejects a reading lower than an earlier reading, higher than a later
+  one, or dated in the future; the reason is shown under the reading field.
+- You can also delete a reading from the same screen. Deleting a meter also
+  deletes all of its readings. These actions ask for confirmation first.
 
 ## Uploading old phone data
 
@@ -103,6 +130,22 @@ If your phone loses connection, the app shows the last data it downloaded with
 an offline note. Changes (bills, meters, readings) need a connection. Signing
 out clears the saved copy on the phone so another account never sees it.
 
+## Account settings
+
+Bills tab → **Account** has three cards:
+
+- **Profile** — change your full name or household size (1–50) and tap
+  **Save Profile**. Household size helps the forecast model.
+- **Change password** — enter your current password, the new password twice,
+  and tap **Change Password**. You stay signed in on this device; other
+  devices are signed out.
+- **Delete account** — enter your password, tap **Delete Account** and confirm.
+  This permanently deletes your account plus all of your bills, forecasts,
+  alerts, meters and readings. It cannot be undone.
+
+For safety, entering the wrong current password too many times is temporarily
+blocked by the server (it tells you how many minutes to wait).
+
 ## Signing out
 
 Bills tab → **Sign Out**. Your data stays on the server and is there when you
@@ -115,9 +158,12 @@ log back in. If your login expires, the app returns you to the login screen.
 | Cannot reach the MeterGuard service | No internet, server asleep, or wrong server URL |
 | You already recorded a bill for that month | Duplicate month — edit the existing bill or change the month |
 | Billing month cannot be in the future | Pick the current month or an earlier one |
+| Billing month cannot be before 2000-01 | Bills only start from January 2000 |
 | You already have a meter with number ... | Meter numbers must be unique per account |
 | New reading cannot be lower/higher than ... | Readings must increase over time — check the value and date |
 | Reading date cannot be in the future | Pick today or an earlier date |
 | Not enough months yet | Add more monthly bills to unlock the forecast / alerts |
 | Invalid email or password | Check your login details |
 | Email is already registered | Try logging in instead |
+| Current password is incorrect | The password you typed for this change is wrong |
+| Too many wrong passwords. Try again in N minutes. | Temporary lock after repeated wrong passwords — wait and try again |

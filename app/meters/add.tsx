@@ -148,7 +148,11 @@ export default function AddMeterScreen() {
 
   const handleNext = async () => {
     const ok = await trigger(["name", "meterNumber", "safeLimit", "billingCycleStartDate"]);
-    if (ok) setStep(2);
+    if (ok) {
+      setServerError(null);
+      setReadingError(null);
+      setStep(2);
+    }
   };
 
   return (

@@ -31,6 +31,14 @@ export function isValidMonth(value: string): boolean {
   return /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
 }
 
+/** Oldest billing month the backend accepts. */
+export const OLDEST_BILL_MONTH = "2000-01";
+
+/** True when a valid YYYY-MM month is earlier than the oldest allowed month. */
+export function isMonthTooOld(value: string): boolean {
+  return isValidMonth(value) && value < OLDEST_BILL_MONTH;
+}
+
 /** True when a valid YYYY-MM month is later than the current month. */
 export function isFutureMonth(
   value: string,

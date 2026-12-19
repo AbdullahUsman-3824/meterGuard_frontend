@@ -1,18 +1,23 @@
 import { Platform } from "react-native";
 import type {
   Anomaly,
+  AnomalyHistoryItem,
   ApiMeter,
   ApiReading,
   AuthResponse,
   AuthUser,
   Bill,
   BillActualResult,
+  BillEstimate,
   BillInput,
   BillUpdate,
   Meter,
   MeterInput,
+  PasswordChange,
   Prediction,
+  PredictionHistoryItem,
   Reading,
+  UserUpdate,
 } from "../types";
 import { notifyUnauthorized } from "./authEvents";
 
@@ -181,8 +186,39 @@ export const api = {
     return request<AuthUser>("/api/v1/auth/me", { token });
   },
 
+  updateProfile(token: string, payload: UserUpdate): Promise<AuthUser> {
+    return request<AuthUser>("/api/v1/auth/me", {
+      method: "PATCH",
+      token,
+      body: payload,
+    });
+  },
+
+  changePassword(token: string, payload: PasswordChange): Promise<AuthResponse> {
+    return request<AuthResponse>("/api/v1/auth/change-password", {
+      method: "POST",
+      token,
+      body: payload,
+    });
+  },
+
+  deleteAccount(token: string, password: string): Promise<void> {
+    return request<void>("/api/v1/auth/me", {
+      method: "DELETE",
+      token,
+      body: { password },
+    });
+  },
+
   listBills(token: string): Promise<Bill[]> {
     return request<Bill[]>("/api/v1/bills", { token });
+  },
+
+  calculateBill(token: string, units: number): Promise<BillEstimate> {
+    return request<BillEstimate>(
+      `/api/v1/bills/calculate?units=${encodeURIComponent(String(units))}`,
+      { token },
+    );
   },
 
   createBill(token: string, payload: BillInput): Promise<Bill> {
@@ -224,8 +260,18 @@ export const api = {
     return request<Prediction>("/api/v1/predictions/next-month", { token });
   },
 
-  listAnomalies(token: string): Promise<Anomaly[]> {
-    return request<Anomaly[]>("/api/v1/anomalies", { token });
+  getPredictionHistory(
+    token: string,
+    months = 12,
+  ): Promise<PredictionHistoryItem[]> {
+    return request<PredictionHistoryItem[]>(
+      `/api/v1/predictions/history?months=${months}`,
+      { token },
+    );
+  },
+
+  listAnomalyHistory(token: string): Promise<AnomalyHistoryItem[]> {
+    return request<AnomalyHistoryItem[]>("/api/v1/anomalies/history", { token });
   },
 
   updateAnomalyStatus(
@@ -296,6 +342,23 @@ export const api = {
       `/api/v1/meters/${meterId}/readings`,
       {
         method: "POST",
+        token,
+        body: payload,
+      },
+    );
+    return mapApiReading(row);
+  },
+
+  async updateReading(
+    token: string,
+    meterId: number,
+    readingId: number,
+    payload: { reading?: number; recorded_at?: string },
+  ): Promise<Reading> {
+    const row = await request<ApiReading>(
+      `/api/v1/meters/${meterId}/readings/${readingId}`,
+      {
+        method: "PATCH",
         token,
         body: payload,
       },

@@ -1,4 +1,13 @@
-import { currentMonth, formatMoney, formatMonthLabel, formatNumber, isFutureMonth, isValidMonth } from "../format";
+import {
+  OLDEST_BILL_MONTH,
+  currentMonth,
+  formatMoney,
+  formatMonthLabel,
+  formatNumber,
+  isFutureMonth,
+  isMonthTooOld,
+  isValidMonth,
+} from "../format";
 
 describe("formatMonthLabel", () => {
   it("formats a valid YYYY-MM month", () => {
@@ -40,6 +49,24 @@ describe("isFutureMonth", () => {
   it("ignores invalid month strings", () => {
     expect(isFutureMonth("2026-13", reference)).toBe(false);
     expect(isFutureMonth("nope", reference)).toBe(false);
+  });
+});
+
+describe("isMonthTooOld", () => {
+  it("matches the backend oldest allowed month", () => {
+    expect(OLDEST_BILL_MONTH).toBe("2000-01");
+  });
+
+  it("is true only for valid months before 2000-01", () => {
+    expect(isMonthTooOld("1999-12")).toBe(true);
+    expect(isMonthTooOld("1990-05")).toBe(true);
+    expect(isMonthTooOld("2000-01")).toBe(false);
+    expect(isMonthTooOld("2026-12")).toBe(false);
+  });
+
+  it("ignores invalid month strings", () => {
+    expect(isMonthTooOld("1999-13")).toBe(false);
+    expect(isMonthTooOld("nope")).toBe(false);
   });
 });
 

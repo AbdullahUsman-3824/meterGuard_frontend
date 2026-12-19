@@ -3,7 +3,6 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
-import { z } from "zod";
 import { Button } from "../../src/components/ui/Button";
 import { Card } from "../../src/components/ui/Card";
 import { EmptyState } from "../../src/components/ui/EmptyState";
@@ -13,28 +12,13 @@ import { useAppStore } from "../../src/store/useAppStore";
 import { useAuthStore } from "../../src/store/useAuthStore";
 import { Colors, FontSize, FontWeight, Spacing } from "../../src/theme";
 import { getReadingsInCycle } from "../../src/utils/calculations";
-
-const READING_FIELD_ERRORS = [
-  "reading_decreased",
-  "reading_exceeds_later",
-  "reading_in_future",
-];
-
-const schema = z.object({
-  reading: z
-    .string()
-    .min(1, "Reading value is required")
-    .refine(
-      (v) => !isNaN(Number(v)) && Number(v) >= 0,
-      "Must be a valid non-negative number",
-    ),
-  recordedAt: z
-    .string()
-    .min(1, "Date is required")
-    .refine((v) => !isNaN(Date.parse(v)), "Enter a valid date (YYYY-MM-DD)"),
-});
-
-type FormValues = z.infer<typeof schema>;
+import {
+  READING_FIELD_ERRORS,
+  readingFormSchema,
+  ReadingFormValues,
+  toDateInputValue,
+  toRecordedAt,
+} from "../../src/utils/readingForm";
 
 export default function AddReadingScreen() {
   const router = useRouter();
@@ -50,11 +34,11 @@ export default function AddReadingScreen() {
     handleSubmit,
     setError,
     formState: { errors },
-  } = useForm<FormValues>({
-    resolver: zodResolver(schema),
+  } = useForm<ReadingFormValues>({
+    resolver: zodResolver(readingFormSchema),
     defaultValues: {
       reading: "",
-      recordedAt: new Date().toISOString().split("T")[0],
+      recordedAt: toDateInputValue(new Date()),
     },
   });
 
@@ -73,7 +57,7 @@ export default function AddReadingScreen() {
   const cycleReadings = getReadingsInCycle(readings, meter);
   const lastReading = cycleReadings[cycleReadings.length - 1];
 
-  async function onSubmit(values: FormValues) {
+  async function onSubmit(values: ReadingFormValues) {
     if (!token) return;
     const newValue = Number(values.reading);
 
@@ -90,7 +74,7 @@ export default function AddReadingScreen() {
     try {
       await addReading(token, meter!.id, {
         reading: newValue,
-        recordedAt: new Date(values.recordedAt).toISOString(),
+        recordedAt: toRecordedAt(values.recordedAt),
       });
       router.back();
     } catch (err) {

@@ -94,8 +94,16 @@ export default function RootLayout() {
           options={{ title: "Add Reading", presentation: "modal" }}
         />
         <Stack.Screen
+          name="readings/[id]/edit"
+          options={{ title: "Edit Reading", presentation: "modal" }}
+        />
+        <Stack.Screen
           name="bills/add"
           options={{ title: "Add Monthly Bill", presentation: "modal" }}
+        />
+        <Stack.Screen
+          name="bills/calculate"
+          options={{ title: "Bill Calculator", presentation: "modal" }}
         />
         <Stack.Screen
           name="bills/[id]/edit"
@@ -105,6 +113,7 @@ export default function RootLayout() {
           name="bills/[id]/actual"
           options={{ title: "Confirm Actual Bill", presentation: "modal" }}
         />
+        <Stack.Screen name="account" options={{ title: "Account" }} />
       </Stack>
       <StatusBar style={colorScheme === "light" ? "dark" : "light"} />
     </>

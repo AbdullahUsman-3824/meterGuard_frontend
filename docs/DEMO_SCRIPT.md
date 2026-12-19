@@ -23,7 +23,13 @@ Actions workflow.
    **Mark explained** → badge changes.
 6. Tap **Confirm actual** on a predicted month → change units slightly →
    success screen shows the forecast error that is fed back for retraining.
-7. Optional: enable airplane mode and reopen a tab to show the offline snapshot.
+7. Open **Analytics** → show the **Forecast vs Actual** card (actual vs
+   predicted units, difference, bills, backfilled note).
+8. Quick extras if time allows: **Bills tab → Bill Calculator** (250 units →
+   slab breakdown, nothing saved); **View reading history → pencil icon** to
+   fix a reading; **Bills tab → Account** to show profile edit / change
+   password / delete account.
+9. Optional: enable airplane mode and reopen a tab to show the offline snapshot.
 
 ## 2. Backend API (1 min) — Backend
 
@@ -46,21 +52,24 @@ Actions workflow.
 - Go to the backend repo on GitHub → Actions → **Continuous ML Pipeline** → show a run's summary
   (table of metrics + promoted/rejected decision) and explain that the
   scheduled Monday run retrains with real bills from the database and commits
-  only promoted models.
+  only promoted models (the backend must be pulled/restarted to load a new
+  model; it does not auto-deploy).
 
 ## 4. DevOps / CI/CD (1 min) — Cloud/DevOps
 
 - Actions tab: show **Backend CI** (pytest) in the backend repo and
   **Mobile CI** (tsc, lint, Jest) in the MeterGuard repo green.
-- Show **Deploy Backend** (backend repo): Docker build → GHCR image (sha tag +
-  latest) → push to Hugging Face Space → health smoke test.
+- Show **Deploy Backend** (backend repo, run manually from the Actions tab):
+  Docker build → GHCR image (sha tag + latest) → push to Hugging Face Space →
+  health smoke test. Cloud deployment is switched off for now, so it only runs
+  by hand (or run the backend locally).
 - Show UptimeRobot monitor on `/health` and mention the rollback path (Space
   revision history / revert commit).
 - Mention free-tier cost: $0.
 
 ## 5. QA & close (30s) — QA & Documentation
 
-- Point to `docs/TEST_PLAN.md` in MeterGuard: 15 pytest (backend repo) + 15 Jest
+- Point to `docs/TEST_PLAN.md` in MeterGuard: 45 pytest (backend repo) + 57 Jest
   tests and the manual test matrix; mention CI runs the automated suites on
   every PR in each repo.
 - Close with scope/limits: synthetic training data, example tariff, alerts are

@@ -104,6 +104,13 @@ export default function BillsScreen() {
         fullWidth
         style={styles.addButton}
       />
+      <Button
+        label="Bill Calculator"
+        variant="secondary"
+        onPress={() => router.push("/bills/calculate")}
+        fullWidth
+        style={styles.calculatorButton}
+      />
 
       <Card title="BILL HISTORY" style={styles.historyCard}>
         {bills.loading && !bills.data ? (
@@ -172,6 +179,13 @@ export default function BillsScreen() {
       </Card>
 
       <Button
+        label="Account"
+        variant="secondary"
+        onPress={() => router.push("/account")}
+        fullWidth
+        style={styles.accountButton}
+      />
+      <Button
         label="Sign Out"
         variant="ghost"
         onPress={handleSignOut}
@@ -197,6 +211,9 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.md,
   },
   addButton: {
+    marginBottom: Spacing.sm,
+  },
+  calculatorButton: {
     marginBottom: Spacing.lg,
   },
   historyCard: {
@@ -248,7 +265,10 @@ const styles = StyleSheet.create({
     fontSize: FontSize.caption,
     marginTop: Spacing.sm,
   },
-  signOut: {
+  accountButton: {
     marginTop: Spacing.md,
+  },
+  signOut: {
+    marginTop: Spacing.sm,
   },
 });

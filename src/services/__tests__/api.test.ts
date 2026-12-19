@@ -255,6 +255,33 @@ describe("expired-session handling", () => {
     ).rejects.toMatchObject({ code: "invalid_credentials" });
     expect(unauthorized).not.toHaveBeenCalled();
   });
+
+  it("does not log out for a 403 wrong_password or 429 login lockout", async () => {
+    fetchMock.mockResolvedValueOnce(
+      mockResponse(403, {
+        detail: { code: "wrong_password", message: "Current password is incorrect" },
+      }),
+    );
+    await expect(api.deleteAccount("tok", "bad")).rejects.toMatchObject({
+      status: 403,
+      code: "wrong_password",
+    });
+
+    fetchMock.mockResolvedValueOnce(
+      mockResponse(429, {
+        detail: {
+          code: "too_many_attempts",
+          message: "Too many wrong passwords. Try again in 5 minutes.",
+          retry_after_seconds: 300,
+        },
+      }),
+    );
+    await expect(
+      api.login({ email: "a@b.com", password: "wrong" }),
+    ).rejects.toMatchObject({ code: "too_many_attempts" });
+
+    expect(unauthorized).not.toHaveBeenCalled();
+  });
 });
 
 describe("meter API calls", () => {
@@ -395,5 +422,171 @@ describe("reading API calls", () => {
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe(`${API_BASE_URL}/api/v1/meters/7/readings/15`);
     expect(init.method).toBe("DELETE");
+  });
+
+  it("updateReading sends PATCH to the nested path and maps the result", async () => {
+    fetchMock.mockResolvedValue(
+      mockResponse(200, { ...serverReading, reading: 4600 }),
+    );
+
+    const reading = await api.updateReading("tok", 7, 15, {
+      reading: 4600,
+      recorded_at: "2026-02-02T00:00:00Z",
+    });
+
+    expect(reading).toEqual({
+      id: "15",
+      meterId: "7",
+      reading: 4600,
+      recordedAt: "2026-02-01T00:00:00Z",
+      createdAt: "2026-02-01T01:00:00Z",
+    });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(`${API_BASE_URL}/api/v1/meters/7/readings/15`);
+    expect(init.method).toBe("PATCH");
+    expect(JSON.parse(init.body)).toEqual({
+      reading: 4600,
+      recorded_at: "2026-02-02T00:00:00Z",
+    });
+  });
+
+  it("updateReading surfaces the 422 reading rule codes", async () => {
+    fetchMock.mockResolvedValue(
+      mockResponse(422, {
+        detail: {
+          code: "reading_exceeds_later",
+          message: "Reading 5000 is higher than the next reading 4800",
+        },
+      }),
+    );
+
+    await expect(
+      api.updateReading("tok", 7, 15, { reading: 5000 }),
+    ).rejects.toMatchObject({
+      status: 422,
+      code: "reading_exceeds_later",
+    });
+  });
+});
+
+describe("account API calls", () => {
+  const fetchMock = jest.fn();
+
+  beforeEach(() => {
+    fetchMock.mockReset();
+    global.fetch = fetchMock as unknown as typeof fetch;
+  });
+
+  it("updateProfile sends PATCH /auth/me with the changed fields", async () => {
+    const user = { id: 1, email: "a@b.com", name: "Ayesha", household_size: 5 };
+    fetchMock.mockResolvedValue(mockResponse(200, user));
+
+    const result = await api.updateProfile("tok", { name: "Ayesha", household_size: 5 });
+
+    expect(result).toEqual(user);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(`${API_BASE_URL}/api/v1/auth/me`);
+    expect(init.method).toBe("PATCH");
+    expect(init.headers.Authorization).toBe("Bearer tok");
+    expect(JSON.parse(init.body)).toEqual({ name: "Ayesha", household_size: 5 });
+  });
+
+  it("changePassword posts both passwords and returns the new session", async () => {
+    const session = {
+      access_token: "new-token",
+      token_type: "bearer",
+      user: { id: 1, email: "a@b.com", name: "Ayesha", household_size: 4 },
+    };
+    fetchMock.mockResolvedValue(mockResponse(200, session));
+
+    const result = await api.changePassword("tok", {
+      current_password: "oldpass",
+      new_password: "newpass",
+    });
+
+    expect(result.access_token).toBe("new-token");
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(`${API_BASE_URL}/api/v1/auth/change-password`);
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body)).toEqual({
+      current_password: "oldpass",
+      new_password: "newpass",
+    });
+  });
+
+  it("deleteAccount sends DELETE with the password body and accepts 204", async () => {
+    fetchMock.mockResolvedValue(mockResponse(204));
+
+    await expect(api.deleteAccount("tok", "secret")).resolves.toBeUndefined();
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(`${API_BASE_URL}/api/v1/auth/me`);
+    expect(init.method).toBe("DELETE");
+    expect(init.headers.Authorization).toBe("Bearer tok");
+    expect(JSON.parse(init.body)).toEqual({ password: "secret" });
+  });
+});
+
+describe("bill calculator and history API calls", () => {
+  const fetchMock = jest.fn();
+
+  beforeEach(() => {
+    fetchMock.mockReset();
+    global.fetch = fetchMock as unknown as typeof fetch;
+  });
+
+  it("calculateBill sends GET with the units query parameter", async () => {
+    const estimate = {
+      units: 250,
+      currency: "PKR",
+      provider: "Demo Distribution Company (example tariff)",
+      effective_date: "2026-12-01",
+      energy_charge: 7000,
+      fixed_monthly_charge: 200,
+      estimated_bill: 7200,
+      breakdown: [{ units: 100, rate_per_unit: 24, cost: 2400 }],
+      note: "Estimate only",
+    };
+    fetchMock.mockResolvedValue(mockResponse(200, estimate));
+
+    const result = await api.calculateBill("tok", 250.5);
+
+    expect(result).toEqual(estimate);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(`${API_BASE_URL}/api/v1/bills/calculate?units=250.5`);
+    expect(init.method).toBe("GET");
+    expect(init.headers.Authorization).toBe("Bearer tok");
+  });
+
+  it("getPredictionHistory requests the history endpoint with months", async () => {
+    fetchMock.mockResolvedValue(mockResponse(200, []));
+
+    await expect(api.getPredictionHistory("tok", 6)).resolves.toEqual([]);
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(`${API_BASE_URL}/api/v1/predictions/history?months=6`);
+    expect(init.method).toBe("GET");
+  });
+
+  it("listAnomalyHistory reads the history endpoint and no longer calls the active list", async () => {
+    const rows = [
+      {
+        id: 3,
+        billing_month: "2026-06",
+        units: 900,
+        anomaly_score: 0.92,
+        explanation: "Usage is much higher than usual.",
+        status: "unexplained",
+        model_version: "1.0.0",
+        resolved_at: "2026-07-01T00:00:00Z",
+      },
+    ];
+    fetchMock.mockResolvedValue(mockResponse(200, rows));
+
+    const result = await api.listAnomalyHistory("tok");
+
+    expect(result).toEqual(rows);
+    expect(fetchMock.mock.calls[0][0]).toBe(`${API_BASE_URL}/api/v1/anomalies/history`);
+    expect("listAnomalies" in api).toBe(false);
   });
 });

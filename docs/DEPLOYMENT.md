@@ -3,7 +3,7 @@
 This guide takes the two repos from zero to a live backend, running pipelines
 and a mobile app pointed at the cloud. Total cost: $0.
 
-- Mobile repo: `AbdullahUsman-3824/MeterGuard` (Expo app, mobile CI)
+- Mobile repo: `AbdullahUsman-3824/meterGuard_frontend` (Expo app, mobile CI)
 - Backend repo: `FakharCh24/meterguard_backend` (FastAPI, ML pipeline, backend
   CI, CML and deploy workflows)
 
@@ -69,8 +69,9 @@ The mobile repo (`MeterGuard`) does not need any secrets for CI.
 
 ## 4. Deploy
 
-Push to the backend repo's `main` (or run **Deploy Backend** manually from its
-Actions tab). The workflow:
+Cloud deployment is switched off for now: nothing starts automatically. Run
+**Deploy Backend** by hand from the backend repo's Actions tab (push to `main`
+alone will not deploy). The workflow:
 
 1. Builds the backend repo's `Dockerfile` and pushes
    `ghcr.io/<owner>/<repo>-backend:latest` and `:<commit-sha>`.
@@ -120,16 +121,16 @@ warm and emails you if it goes down.
 - The pipeline trains on synthetic base data plus real bills from `DATABASE_URL`
   when the secret is set, applies the promotion gate, and commits promoted
   artifacts (`artifacts/`) back to the branch.
-- Pushes made with the Actions token do not start other workflows, so the CML
-  workflow explicitly dispatches **Deploy Backend** after committing; the Space
-  then rebuilds with the new model.
+- It does not deploy the new model: pull the branch and restart the backend
+  (or run **Deploy Backend** manually from the Actions tab) to use it.
 - On a manual run, enable `force` only for a demo of the promotion path.
 
 ## Rollback
 
 - **Model / code rollback:** revert the promotion or deploy commit in the
-  backend repo on GitHub (`git revert <sha>` and push) — the deploy workflow
-  rebuilds and resyncs the Space. Alternatively, in the Space's Files/Commits view, restore a previous
+  backend repo on GitHub (`git revert <sha>` and push), then run **Deploy
+  Backend** manually from the Actions tab to rebuild and resync the Space.
+  Alternatively, in the Space's Files/Commits view, restore a previous
   revision and "Factory rebuild".
 - **Image rollback:** every GHCR image is tagged with its commit SHA
   (`ghcr.io/<owner>/<repo>-backend:<sha>`), so a previous image can be pulled

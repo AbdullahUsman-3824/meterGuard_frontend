@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import {
   ActivityIndicator,
@@ -19,6 +19,7 @@ import { Reading } from "../../../src/types";
 import { confirm } from "../../../src/utils/confirm";
 
 export default function ReadingsScreen() {
+  const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const token = useAuthStore((s) => s.token);
   const { meters, readings, deleteReading, hydrated, syncing } = useAppStore();
@@ -101,10 +102,23 @@ export default function ReadingsScreen() {
             <Text style={styles.diffBadge}>+{diff} units</Text>
           )}
           <TouchableOpacity
+            onPress={() =>
+              router.push({
+                pathname: "/readings/[id]/edit",
+                params: { id: item.id, meterId: meter.id },
+              })
+            }
+            disabled={busyId !== null}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            style={styles.actionBtn}
+          >
+            <Ionicons name="pencil-outline" size={16} color={Colors.primary} />
+          </TouchableOpacity>
+          <TouchableOpacity
             onPress={() => handleDelete(item)}
             disabled={busyId !== null}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            style={styles.deleteBtn}
+            style={styles.actionBtn}
           >
             {busyId === item.id ? (
               <ActivityIndicator size="small" color={Colors.danger} />
@@ -225,6 +239,9 @@ const styles = StyleSheet.create({
     color: Colors.success,
   },
   deleteBtn: {
+    padding: Spacing.xs,
+  },
+  actionBtn: {
     padding: Spacing.xs,
   },
 });

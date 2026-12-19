@@ -41,6 +41,12 @@ type AppState = {
     meterId: string,
     input: ReadingInput,
   ) => Promise<Reading>;
+  updateReading: (
+    token: string,
+    meterId: string,
+    readingId: string,
+    input: ReadingInput,
+  ) => Promise<Reading>;
   deleteReading: (token: string, readingId: string) => Promise<void>;
 };
 
@@ -164,6 +170,24 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({ readings });
     await saveCachedReadings(readings);
     return reading;
+  },
+
+  updateReading: async (token, meterId, readingId, input) => {
+    const updated = await api.updateReading(
+      token,
+      Number(meterId),
+      Number(readingId),
+      {
+        reading: input.reading,
+        recorded_at: input.recordedAt,
+      },
+    );
+    const readings = get().readings.map((r) =>
+      r.id === readingId ? updated : r,
+    );
+    set({ readings });
+    await saveCachedReadings(readings);
+    return updated;
   },
 
   deleteReading: async (token, readingId) => {

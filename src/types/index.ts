@@ -31,6 +31,16 @@ export type AuthResponse = {
   user: AuthUser;
 };
 
+export type UserUpdate = {
+  name?: string;
+  household_size?: number;
+};
+
+export type PasswordChange = {
+  current_password: string;
+  new_password: string;
+};
+
 export type Bill = {
   id: number;
   billing_month: string; // YYYY-MM
@@ -81,6 +91,10 @@ export type EstimatedBill = {
   note: string;
 };
 
+export type BillEstimate = EstimatedBill & {
+  units: number;
+};
+
 export type LastYearComparison = {
   month: string;
   units: number;
@@ -98,6 +112,18 @@ export type Prediction = {
   history_months_used: number;
 };
 
+export type PredictionHistoryItem = {
+  month: string;
+  actual_units: number | null;
+  predicted_units: number | null;
+  difference: number | null; // actual minus predicted
+  actual_bill: number | null;
+  estimated_bill: number | null;
+  is_confirmed: boolean;
+  model_version: string | null;
+  is_backfilled: boolean;
+};
+
 export type Anomaly = {
   id: number;
   billing_month: string;
@@ -107,6 +133,10 @@ export type Anomaly = {
   explanation: string;
   model_version: string;
   detected_at: string;
+};
+
+export type AnomalyHistoryItem = Anomaly & {
+  resolved_at: string | null; // null while the alert is still active
 };
 
 // --- Cloud meter/reading shapes (see app/schemas.py in the backend repo) ---
