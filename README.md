@@ -6,8 +6,9 @@ service predicts next month's consumption with a Random Forest, estimates the
 bill with a slab tariff calculator, and flags statistically unusual months with
 an Isolation Forest.
 
-The original offline meter/reading tracker (Dashboard, Meters, Analytics tabs)
-is still part of the app and keeps working without a network connection.
+The original meter/reading tracker (Dashboard, Meters, Analytics tabs) is still
+part of the app. Its meters and readings are now saved to the backend account
+as well; the last downloaded copy is cached on the phone for offline viewing.
 
 ---
 
@@ -15,15 +16,20 @@ is still part of the app and keeps working without a network connection.
 
 - **Accounts** — register / login with email and password (JWT, PBKDF2-hashed passwords).
 - **Monthly bills** — add the month, units consumed and optional amount paid;
-  confirm the actual bill later so the forecast error is recorded as training feedback.
+  edit or delete any bill (with confirmation); confirm the actual bill later so
+  the forecast error is recorded as training feedback.
+- **Meters & readings** — meters and readings are stored on the account via the
+  backend (add / edit / delete, with server-side reading checks). Data saved on
+  the phone by older app versions is offered for a one-time upload after login.
 - **Next-month forecast** — Random Forest regression on lag, moving-average,
   seasonal and trend features; shows predicted units, slab-tariff bill estimate,
   comparison with the same month last year, and the model version.
 - **Usage anomaly alerts** — Isolation Forest flags unusual months (per-user
   model once 8+ months exist, global model before that); alerts can be marked
   explained / unexplained.
-- **Offline-friendly mobile UI** — last successful forecast/bills/alerts are
-  cached on device and shown when the network is unavailable.
+- **Offline-friendly mobile UI** — the last successful forecast, bills, alerts,
+  meters and readings are cached on device and shown when the network is
+  unavailable. Signing out (or an expired token) clears the cached account data.
 - **Continuous ML** — GitHub Actions retrains on a schedule, applies a promotion
   gate and publishes only improved models (in the backend repo).
 
@@ -49,19 +55,27 @@ MeterGuard/
 │   ├── (tabs)/index.tsx      Dashboard (meter tracking + forecast card)
 │   ├── (tabs)/bills.tsx      Bills + forecast + sign out
 │   ├── (tabs)/alerts.tsx     Anomaly alerts
-│   ├── (tabs)/meters.tsx     Meters (offline tracker)
-│   ├── (tabs)/analytics.tsx  Analytics (offline tracker)
+│   ├── (tabs)/meters.tsx     Meters (synced to account)
+│   ├── (tabs)/analytics.tsx  Analytics
 │   ├── bills/add.tsx         Add monthly bill (modal)
-│   └── bills/[id]/actual.tsx Confirm actual bill (modal)
+│   ├── bills/[id]/edit.tsx   Edit bill (modal)
+│   ├── bills/[id]/actual.tsx Confirm actual bill (modal)
+│   ├── meters/add.tsx        Add meter + opening reading (modal)
+│   ├── meters/[id]/edit.tsx  Edit meter (modal)
+│   ├── meters/[id]/readings.tsx Reading history
+│   └── readings/add.tsx      Add reading (modal)
 ├── src/
 │   ├── components/ml/PredictionCard.tsx
 │   ├── components/ui/        Buttons, inputs, cards, empty states
 │   ├── hooks/useRemoteData.ts  Server data hooks + offline snapshot cache
+│   ├── hooks/useLocalDataUpload.ts  One-time upload prompt for phone data
 │   ├── services/api.ts       Typed API client (Bearer auth, timeout, ApiError)
 │   ├── services/authStorage.ts Session + snapshot persistence
+│   ├── services/storage.ts   Legacy phone data, server cache, upload progress
+│   ├── services/migration.ts Upload of legacy phone meters/readings
 │   ├── store/useAuthStore.ts Auth state (Zustand)
-│   ├── store/useAppStore.ts  Local meters/readings state
-│   ├── utils/                format.ts, calculations.ts, confirm.ts
+│   ├── store/useAppStore.ts  Meters/readings state (server-backed + cache)
+│   ├── utils/                format.ts, calculations.ts, confirm.ts, billForm.ts
 │   └── theme/                Colors, spacing, typography
 ├── .github/workflows/        mobile-ci.yml (type-check, lint, Jest)
 └── docs/                     TEST_PLAN.md, USER_GUIDE.md, DEMO_SCRIPT.md, DEPLOYMENT.md
@@ -130,10 +144,10 @@ npx expo start
 ### 3. Tests
 
 ```bash
-# Backend (15 tests) — from the meterguard_backend repo
+# Backend (pytest) — from the meterguard_backend repo
 python -m pytest -q
 
-# Mobile (type-check, lint, 15 Jest tests) — from this repo
+# Mobile (type-check, lint, 36 Jest tests) — from this repo
 npx tsc --noEmit
 npm run lint
 npm test
@@ -152,7 +166,13 @@ Base path: `/api/v1` (except health). Authenticated routes need `Authorization: 
 | GET | `/auth/me` | ✓ | Current user |
 | POST | `/bills` | ✓ | Add monthly bill (`billing_month` YYYY-MM, `units`, optional `amount_paid`) |
 | GET | `/bills` | ✓ | List own bills, newest first |
+| PATCH | `/bills/{id}` | ✓ | Edit billing month, units or amount paid (`amount_paid: null` clears it) |
+| DELETE | `/bills/{id}` | ✓ | Delete a bill (204) |
 | POST | `/bills/{id}/actual` | ✓ | Confirm actual units/amount; records prediction feedback |
+| GET/POST | `/meters` | ✓ | List / create meters (`name`, `meter_number`, `safe_limit`, `billing_cycle_start_day`) |
+| GET/PATCH/DELETE | `/meters/{id}` | ✓ | Read / edit / delete a meter (delete also removes its readings) |
+| GET/POST | `/meters/{id}/readings` | ✓ | List / add readings (`reading`, `recorded_at`) |
+| DELETE | `/meters/{id}/readings/{reading_id}` | ✓ | Delete a reading (no edit API — delete and re-add) |
 | GET | `/predictions/next-month` | ✓ | Forecast + slab-tariff bill estimate (needs 6+ months) |
 | GET | `/anomalies` | ✓ | Anomaly alerts for the user |
 | PATCH | `/anomalies/{id}` | ✓ | Mark alert `explained` / `unexplained` |
@@ -160,7 +180,10 @@ Base path: `/api/v1` (except health). Authenticated routes need `Authorization: 
 | GET | `/health` | — | Service, database and model status |
 
 Structured error codes: `validation_error`, `email_taken`, `invalid_credentials`,
-`duplicate_month`, `insufficient_history`, `model_unavailable`.
+`unauthenticated`, `invalid_token`, `duplicate_month`, `future_month`,
+`bill_not_found`, `duplicate_meter_number`, `reading_decreased`,
+`reading_exceeds_later`, `reading_in_future`, `insufficient_history`,
+`model_unavailable`.
 
 Example:
 

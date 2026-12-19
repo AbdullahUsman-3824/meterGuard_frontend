@@ -8,10 +8,17 @@ import { Button } from "../../src/components/ui/Button";
 import { Card } from "../../src/components/ui/Card";
 import { EmptyState } from "../../src/components/ui/EmptyState";
 import { Input } from "../../src/components/ui/Input";
+import { ApiError } from "../../src/services/api";
 import { useAppStore } from "../../src/store/useAppStore";
+import { useAuthStore } from "../../src/store/useAuthStore";
 import { Colors, FontSize, FontWeight, Spacing } from "../../src/theme";
-import { Reading } from "../../src/types";
 import { getReadingsInCycle } from "../../src/utils/calculations";
+
+const READING_FIELD_ERRORS = [
+  "reading_decreased",
+  "reading_exceeds_later",
+  "reading_in_future",
+];
 
 const schema = z.object({
   reading: z
@@ -31,8 +38,10 @@ type FormValues = z.infer<typeof schema>;
 
 export default function AddReadingScreen() {
   const router = useRouter();
+  const token = useAuthStore((s) => s.token);
   const { meters, readings, selectedMeterId, addReading } = useAppStore();
   const [loading, setLoading] = useState(false);
+  const [serverError, setServerError] = useState<string | null>(null);
 
   const meter = meters.find((m) => m.id === selectedMeterId) ?? meters[0];
 
@@ -64,7 +73,8 @@ export default function AddReadingScreen() {
   const cycleReadings = getReadingsInCycle(readings, meter);
   const lastReading = cycleReadings[cycleReadings.length - 1];
 
-  function onSubmit(values: FormValues) {
+  async function onSubmit(values: FormValues) {
+    if (!token) return;
     const newValue = Number(values.reading);
 
     if (lastReading && newValue < lastReading.reading) {
@@ -76,17 +86,26 @@ export default function AddReadingScreen() {
     }
 
     setLoading(true);
-    const now = new Date().toISOString();
-    const reading: Reading = {
-      id: `reading_${Date.now()}`,
-      meterId: meter.id,
-      reading: newValue,
-      recordedAt: new Date(values.recordedAt).toISOString(),
-      createdAt: now,
-    };
-    addReading(reading);
-    setLoading(false);
-    router.back();
+    setServerError(null);
+    try {
+      await addReading(token, meter!.id, {
+        reading: newValue,
+        recordedAt: new Date(values.recordedAt).toISOString(),
+      });
+      router.back();
+    } catch (err) {
+      if (err instanceof ApiError && READING_FIELD_ERRORS.includes(err.code)) {
+        setError("reading", { type: "server", message: err.message });
+      } else {
+        setServerError(
+          err instanceof ApiError
+            ? err.message
+            : "Could not save the reading. Please try again.",
+        );
+      }
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
@@ -144,6 +163,8 @@ export default function AddReadingScreen() {
         )}
       />
 
+      {serverError ? <Text style={styles.error}>{serverError}</Text> : null}
+
       <Button
         label="Save Reading"
         onPress={handleSubmit(onSubmit)}
@@ -183,6 +204,11 @@ const styles = StyleSheet.create({
     fontSize: FontSize.body,
     color: Colors.textSecondary,
     marginTop: Spacing.sm,
+  },
+  error: {
+    color: Colors.danger,
+    fontSize: FontSize.body,
+    marginBottom: Spacing.md,
   },
   saveBtn: {
     marginTop: Spacing.sm,

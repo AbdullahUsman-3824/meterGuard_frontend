@@ -47,6 +47,12 @@ export type BillInput = {
   amount_paid?: number;
 };
 
+export type BillUpdate = {
+  billing_month?: string;
+  units?: number;
+  amount_paid?: number | null;
+};
+
 export type BillActualResult = {
   bill: Bill;
   prediction: {
@@ -101,4 +107,31 @@ export type Anomaly = {
   explanation: string;
   model_version: string;
   detected_at: string;
+};
+
+// --- Cloud meter/reading shapes (see app/schemas.py in the backend repo) ---
+
+export type ApiMeter = {
+  id: number;
+  name: string;
+  meter_number: string | null;
+  safe_limit: number;
+  billing_cycle_start_day: number;
+  created_at: string;
+  updated_at: string;
+};
+
+export type MeterInput = {
+  name: string;
+  meter_number?: string | null;
+  safe_limit?: number;
+  billing_cycle_start_day?: number;
+};
+
+export type ApiReading = {
+  id: number;
+  meter_id: number;
+  reading: number;
+  recorded_at: string;
+  created_at: string;
 };

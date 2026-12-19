@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { AuthUser } from "../types";
+import { SERVER_CACHE_KEYS } from "./storage";
 
 const TOKEN_KEY = "mg_auth_token";
 const USER_KEY = "mg_auth_user";
@@ -31,6 +32,14 @@ export async function clearSession(): Promise<void> {
   try {
     await AsyncStorage.removeItem(TOKEN_KEY);
     await AsyncStorage.removeItem(USER_KEY);
+    const keys = await AsyncStorage.getAllKeys();
+    const userKeys = keys.filter(
+      (key) =>
+        key.startsWith(SNAPSHOT_PREFIX) || SERVER_CACHE_KEYS.includes(key),
+    );
+    for (const key of userKeys) {
+      await AsyncStorage.removeItem(key);
+    }
   } catch {
     // Ignore storage errors on logout.
   }

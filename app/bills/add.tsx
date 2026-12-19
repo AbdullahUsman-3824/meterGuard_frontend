@@ -9,37 +9,17 @@ import {
   StyleSheet,
   Text,
 } from "react-native";
-import { z } from "zod";
 import { Button } from "../../src/components/ui/Button";
 import { Input } from "../../src/components/ui/Input";
 import { ApiError, api } from "../../src/services/api";
 import { useAuthStore } from "../../src/store/useAuthStore";
 import { Colors, FontSize, Spacing } from "../../src/theme";
-import { currentMonth, isValidMonth } from "../../src/utils/format";
-
-const schema = z.object({
-  billingMonth: z
-    .string()
-    .trim()
-    .refine(
-      (v) => isValidMonth(v),
-      "Use the format YYYY-MM, for example 2026-11",
-    ),
-  units: z
-    .string()
-    .refine(
-      (v) => v.trim() !== "" && !isNaN(Number(v)) && Number(v) >= 0 && Number(v) <= 100000,
-      "Enter a valid non-negative number of units",
-    ),
-  amountPaid: z
-    .string()
-    .refine(
-      (v) => v.trim() === "" || (!isNaN(Number(v)) && Number(v) >= 0),
-      "Amount must be a non-negative number or left blank",
-    ),
-});
-
-type FormValues = z.infer<typeof schema>;
+import {
+  billErrorMessage,
+  billFormSchema,
+  BillFormValues,
+} from "../../src/utils/billForm";
+import { currentMonth } from "../../src/utils/format";
 
 export default function AddBillScreen() {
   const router = useRouter();
@@ -51,8 +31,8 @@ export default function AddBillScreen() {
     control,
     handleSubmit,
     formState: { errors },
-  } = useForm<FormValues>({
-    resolver: zodResolver(schema),
+  } = useForm<BillFormValues>({
+    resolver: zodResolver(billFormSchema),
     defaultValues: {
       billingMonth: currentMonth(),
       units: "",
@@ -60,7 +40,7 @@ export default function AddBillScreen() {
     },
   });
 
-  async function onSubmit(values: FormValues) {
+  async function onSubmit(values: BillFormValues) {
     if (!token) return;
     setLoading(true);
     setServerError(null);
@@ -74,11 +54,7 @@ export default function AddBillScreen() {
       router.back();
     } catch (err) {
       if (err instanceof ApiError) {
-        setServerError(
-          err.code === "duplicate_month"
-            ? "You already recorded a bill for that month."
-            : err.message,
-        );
+        setServerError(billErrorMessage(err));
       } else {
         setServerError("Something went wrong. Please try again.");
       }

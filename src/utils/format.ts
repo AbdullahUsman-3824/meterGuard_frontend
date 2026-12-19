@@ -31,6 +31,15 @@ export function isValidMonth(value: string): boolean {
   return /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
 }
 
+/** True when a valid YYYY-MM month is later than the current month. */
+export function isFutureMonth(
+  value: string,
+  referenceDate: Date = new Date(),
+): boolean {
+  if (!isValidMonth(value)) return false;
+  return value > currentMonth(referenceDate);
+}
+
 export function formatNumber(value: number, digits = 1): string {
   if (!Number.isFinite(value)) return "-";
   return value.toLocaleString("en-US", {

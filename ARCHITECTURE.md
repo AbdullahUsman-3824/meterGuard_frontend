@@ -203,15 +203,25 @@ type AppState = {
 - **Mobile app (Expo / React Native)**
   - Auth screens: `app/(auth)/login.tsx`, `app/(auth)/register.tsx`
   - Bills tab: `app/(tabs)/bills.tsx`, add form `app/bills/add.tsx`,
+    edit form `app/bills/[id]/edit.tsx`,
     confirm-actual form `app/bills/[id]/actual.tsx`
   - Alerts tab: `app/(tabs)/alerts.tsx`
   - Forecast card on Dashboard and Bills tab: `src/components/ml/PredictionCard.tsx`
-  - API client: `src/services/api.ts` (Bearer token, JSON, 12s timeout, `ApiError`)
+  - API client: `src/services/api.ts` (Bearer token, JSON, 12s timeout, `ApiError`,
+    meter/reading field mappers, logs out on 401 `invalid_token`/`unauthenticated`)
   - Session storage: `src/services/authStorage.ts` + `src/store/useAuthStore.ts`
+    (sign-out clears `mg_snapshot_*` and the server meter/reading cache)
   - Data hooks with offline snapshot fallback: `src/hooks/useRemoteData.ts`
+  - Meters & readings (server-backed): `src/store/useAppStore.ts`,
+    `src/services/storage.ts` (server cache + legacy phone data + upload progress),
+    `src/services/migration.ts` + `src/hooks/useLocalDataUpload.ts`
 - **Backend repo (`FakharCh24/meterguard_backend`, repo root, FastAPI)**
   - Auth: `/api/v1/auth/register`, `/api/v1/auth/login`, `/api/v1/auth/me`
-  - Bills: `POST/GET /api/v1/bills`, `POST /api/v1/bills/{id}/actual`
+  - Bills: `POST/GET /api/v1/bills`, `PATCH/DELETE /api/v1/bills/{id}`,
+    `POST /api/v1/bills/{id}/actual`
+  - Meters: `GET/POST /api/v1/meters`, `GET/PATCH/DELETE /api/v1/meters/{id}`
+  - Readings: `GET/POST /api/v1/meters/{id}/readings`,
+    `DELETE /api/v1/meters/{id}/readings/{reading_id}`
   - ML: `GET /api/v1/predictions/next-month`, `GET/PATCH /api/v1/anomalies`,
     `GET /api/v1/model-info`
   - Health: `/health` (database + loaded model status)

@@ -4,30 +4,45 @@ import DateTimePicker from "@react-native-community/datetimepicker";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { ScrollView, StyleSheet, TouchableOpacity, View } from "react-native";
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { z } from "zod";
 import { Button } from "../../src/components/ui/Button";
 import { Card } from "../../src/components/ui/Card";
 import { Input } from "../../src/components/ui/Input";
+import { ApiError } from "../../src/services/api";
 import { useAppStore } from "../../src/store/useAppStore";
-import { Colors, Spacing } from "../../src/theme";
-import { Meter, Reading } from "../../src/types";
+import { useAuthStore } from "../../src/store/useAuthStore";
+import { Colors, FontSize, Spacing } from "../../src/theme";
+import type { MeterInput } from "../../src/types";
+
+const READING_FIELD_ERRORS = [
+  "reading_decreased",
+  "reading_exceeds_later",
+  "reading_in_future",
+];
 
 const schema = z.object({
-  name: z.string().min(1, "Meter name is required"),
-  meterNumber: z.string().optional(),
+  name: z
+    .string()
+    .trim()
+    .min(1, "Meter name is required")
+    .max(80, "Meter name must be 80 characters or fewer"),
+  meterNumber: z
+    .string()
+    .trim()
+    .max(40, "Meter number must be 40 characters or fewer"),
   safeLimit: z
     .string()
     .min(1, "Safe limit is required")
     .refine(
-      (v) => !isNaN(Number(v)) && Number(v) > 0,
-      "Must be a positive number",
+      (v) => !isNaN(Number(v)) && Number(v) > 0 && Number(v) <= 100000,
+      "Must be a number between 1 and 100000",
     ),
   openingReading: z
     .string()
     .min(1, "Last bill reading is required")
     .refine(
-      (v) => !isNaN(Number(v)) && Number(v) >= 0,
+      (v) => !isNaN(Number(v)) && Number(v) >= 0 && Number(v) <= 100000000,
       "Must be a valid non-negative number",
     ),
   openingReadingDate: z
@@ -47,9 +62,16 @@ type FormValues = z.infer<typeof schema>;
 
 export default function AddMeterScreen() {
   const router = useRouter();
+  const token = useAuthStore((s) => s.token);
   const addMeter = useAppStore((s) => s.addMeter);
+  const updateMeter = useAppStore((s) => s.updateMeter);
   const addReading = useAppStore((s) => s.addReading);
   const [loading, setLoading] = useState(false);
+  const [serverError, setServerError] = useState<string | null>(null);
+  const [readingError, setReadingError] = useState<string | null>(null);
+  // Set once the meter is created, so a failed opening reading can be retried
+  // without creating the same meter twice.
+  const [createdMeterId, setCreatedMeterId] = useState<string | null>(null);
 
   const {
     control,
@@ -71,51 +93,61 @@ export default function AddMeterScreen() {
   const [step, setStep] = useState(1);
   const [showReadingDatePicker, setShowReadingDatePicker] = useState(false);
 
-  function onSubmit(values: FormValues) {
+  async function onSubmit(values: FormValues) {
+    if (!token) return;
     setLoading(true);
-    const now = new Date().toISOString();
-    const meterId = `meter_${Date.now()}`;
-    const meter: Meter = {
-      id: meterId,
+    setServerError(null);
+    setReadingError(null);
+
+    const meterInput: MeterInput = {
       name: values.name.trim(),
-      meterNumber: values.meterNumber?.trim() || undefined,
-      safeLimit: Number(values.safeLimit),
-      billingCycleStartDate: values.billingCycleStartDate,
-      createdAt: now,
-      updatedAt: now,
+      meter_number: values.meterNumber.trim() || null,
+      safe_limit: Number(values.safeLimit),
+      billing_cycle_start_day: Number(values.billingCycleStartDate),
     };
-    addMeter(meter);
 
-    const openingReading: Reading = {
-      id: `reading_${Date.now()}`,
-      meterId,
-      reading: Number(values.openingReading),
-      recordedAt: (() => {
-        // Prefer explicit reading date if provided, otherwise fallback to billing-cycle day
-        if (
-          values.openingReadingDate &&
-          !isNaN(Date.parse(values.openingReadingDate))
-        ) {
-          return new Date(values.openingReadingDate).toISOString();
-        }
-        const nowDate = new Date();
-        const year = nowDate.getFullYear();
-        const month = nowDate.getMonth();
-        const selected = Number(values.billingCycleStartDate) || 1;
-        const lastDay = new Date(year, month + 1, 0).getDate();
-        const day = Math.max(1, Math.min(selected, lastDay));
-        return new Date(year, month, day).toISOString();
-      })(),
-      createdAt: now,
-    };
-    addReading(openingReading);
+    let meterId = createdMeterId;
+    try {
+      if (meterId) {
+        await updateMeter(token, meterId, meterInput);
+      } else {
+        const meter = await addMeter(token, meterInput);
+        meterId = meter.id;
+        setCreatedMeterId(meter.id);
+      }
+    } catch (err) {
+      setServerError(
+        err instanceof ApiError
+          ? err.message
+          : "Could not save the meter. Please try again.",
+      );
+      setLoading(false);
+      return;
+    }
 
-    setLoading(false);
-    router.back();
+    try {
+      await addReading(token, meterId, {
+        reading: Number(values.openingReading),
+        recordedAt: new Date(values.openingReadingDate).toISOString(),
+      });
+      router.back();
+    } catch (err) {
+      if (err instanceof ApiError && READING_FIELD_ERRORS.includes(err.code)) {
+        setReadingError(err.message);
+      } else {
+        setServerError(
+          err instanceof ApiError
+            ? err.message
+            : "Could not save the opening reading. Please try again.",
+        );
+      }
+    } finally {
+      setLoading(false);
+    }
   }
 
   const handleNext = async () => {
-    const ok = await trigger(["name", "safeLimit", "billingCycleStartDate"]);
+    const ok = await trigger(["name", "meterNumber", "safeLimit", "billingCycleStartDate"]);
     if (ok) setStep(2);
   };
 
@@ -152,6 +184,7 @@ export default function AddMeterScreen() {
                 value={value}
                 onChangeText={onChange}
                 keyboardType="numeric"
+                error={errors.meterNumber?.message}
               />
             )}
           />
@@ -196,6 +229,13 @@ export default function AddMeterScreen() {
         </Card>
       ) : (
         <Card title="Latest Bill Reading" style={{ marginBottom: Spacing.lg }}>
+          {createdMeterId ? (
+            <Text style={styles.retryNote}>
+              The meter was saved, but the opening reading was not. Fix the
+              reading below and press Save Meter again.
+            </Text>
+          ) : null}
+
           <Controller
             control={control}
             name="openingReadingDate"
@@ -259,10 +299,12 @@ export default function AddMeterScreen() {
                 value={value}
                 onChangeText={onChange}
                 keyboardType="numeric"
-                error={errors.openingReading?.message}
+                error={errors.openingReading?.message ?? readingError ?? undefined}
               />
             )}
           />
+
+          {serverError ? <Text style={styles.error}>{serverError}</Text> : null}
 
           <Button
             label="Back"
@@ -271,7 +313,7 @@ export default function AddMeterScreen() {
             style={{ marginTop: Spacing.sm }}
           />
           <Button
-            label="Save Meter"
+            label={createdMeterId ? "Retry Save Meter" : "Save Meter"}
             onPress={handleSubmit(onSubmit)}
             loading={loading}
             fullWidth
@@ -291,6 +333,16 @@ const styles = StyleSheet.create({
   content: {
     padding: Spacing.lg,
     paddingBottom: Spacing.xxl,
+  },
+  retryNote: {
+    fontSize: FontSize.caption,
+    color: Colors.warning,
+    marginBottom: Spacing.md,
+  },
+  error: {
+    color: Colors.danger,
+    fontSize: FontSize.body,
+    marginBottom: Spacing.sm,
   },
   saveBtn: {
     marginTop: Spacing.sm,

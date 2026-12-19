@@ -28,12 +28,12 @@ Run (from the meterguard_backend repo):
 python -m pytest -q
 ```
 
-### Mobile — Jest (`jest-expo`, 15 tests)
+### Mobile — Jest (`jest-expo`, 36 tests)
 
 | File | Coverage |
 |---|---|
-| `src/utils/__tests__/format.test.ts` | Month label formatting, `currentMonth`, `isValidMonth`, number/money formatting |
-| `src/services/__tests__/api.test.ts` | `toApiError` for structured `detail`, validation errors, string detail, unknown payloads |
+| `src/utils/__tests__/format.test.ts` | Month label formatting, `currentMonth`, `isValidMonth`, `isFutureMonth`, number/money formatting |
+| `src/services/__tests__/api.test.ts` | `toApiError` shapes, `mapApiMeter`/`mapApiReading`, `isSessionExpiredError`, bill PATCH/DELETE, meter and reading API calls, 401 expiry logging out vs wrong-password not logging out |
 | `src/utils/__tests__/calculations.test.ts` | Consumed units, remaining units, daily average, progress percent/status |
 
 Run:
@@ -71,10 +71,19 @@ Running it twice in a row without data changes → second run is **rejected**
 | M9 | Toggle alert | Tap "Mark explained" | Badge changes to EXPLAINED; pull-to-refresh keeps status |
 | M10 | User isolation | Log out, register a second account | Second account sees no bills/forecast/alerts from the first |
 | M11 | Offline cache | Load bills/forecast online, enable airplane mode, reopen tab | Last snapshot shown with offline note; no crash |
-| M12 | Offline tracker unaffected | Use Meters/Readings tabs without network | Works as before (local AsyncStorage) |
+| M12 | Meter tracker synced | Add/edit/delete a meter and a reading online; reopen the app | Changes are on the server and still shown after restart; offline shows last saved meters/readings with a note |
 | M13 | Sign out | Bills tab → Sign Out | Returns to login screen; reopening app stays logged out |
 | M14 | Health | Open `https://<space>.hf.space/health` | `status: ok`, database ok, both models loaded |
 | M15 | CI | Open a PR touching `MeterGuard/src/` and one touching `meterguard_backend/` | Mobile CI and Backend CI jobs pass |
+| M16 | Edit bill | Bills tab → Edit a bill → change units/amount → Save Changes | Bill row and forecast refresh; blank amount clears `amount_paid`; editing a confirmed bill works |
+| M17 | Delete bill | Bills tab → Delete → confirm | Bill disappears, forecast refreshes, cancel keeps the bill |
+| M18 | Bill validation | Add a bill with next year's month; edit a bill to an existing month | Inline "Billing month cannot be in the future"; edit shows "You already recorded a bill for that month." |
+| M19 | Expired token | Change the saved token to an invalid one, then open a tab | App logs out and returns to the login screen (wrong password at login does not trigger this) |
+| M20 | Sign-out cache clear | Log in as A, load bills, sign out, log in as B offline | B never sees A's cached bills/forecast/anomalies/meters |
+| M21 | Opening reading retry | Add a meter with a future-dated opening reading | Meter is saved once; screen shows the reading error; fixing the date and pressing Retry saves the reading without a duplicate meter |
+| M22 | Reading rules | Add a reading lower than the last one / future dated | Server message shown under the Meter Reading field |
+| M23 | Alerts history hint | New account with fewer than 8 bills | Alerts tab shows "Add more bills to get alerts" |
+| M24 | Upload phone data | Device with legacy `mg_meters`/`mg_readings` data logs in | App asks before uploading; meters then readings upload oldest→newest; a failed upload can be retried without duplicates; phone copy removed only after full success |
 
 ## 3. Non-functional Checks
 
@@ -92,7 +101,7 @@ Running it twice in a row without data changes → second run is **rejected**
 
 ## 4. Exit Criteria
 
-- All 15 pytest tests pass.
-- `npx tsc --noEmit`, `npm run lint`, and all 15 Jest tests pass.
-- Manual cases M1–M14 pass against the deployed Space and Expo build.
+- All backend pytest tests pass.
+- `npx tsc --noEmit`, `npm run lint`, and all 36 Jest tests pass.
+- Manual cases M1–M24 pass against the deployed Space and Expo build.
 - CI workflows green on the default branch.

@@ -1,4 +1,4 @@
-import { currentMonth, formatMoney, formatMonthLabel, formatNumber, isValidMonth } from "../format";
+import { currentMonth, formatMoney, formatMonthLabel, formatNumber, isFutureMonth, isValidMonth } from "../format";
 
 describe("formatMonthLabel", () => {
   it("formats a valid YYYY-MM month", () => {
@@ -25,6 +25,21 @@ describe("isValidMonth", () => {
     expect(isValidMonth("2026-00")).toBe(false);
     expect(isValidMonth("2026-13")).toBe(false);
     expect(isValidMonth("2026-6")).toBe(false);
+  });
+});
+
+describe("isFutureMonth", () => {
+  const reference = new Date(2026, 11, 19); // December 2026
+
+  it("is true only for months after the reference month", () => {
+    expect(isFutureMonth("2027-01", reference)).toBe(true);
+    expect(isFutureMonth("2026-12", reference)).toBe(false);
+    expect(isFutureMonth("2026-11", reference)).toBe(false);
+  });
+
+  it("ignores invalid month strings", () => {
+    expect(isFutureMonth("2026-13", reference)).toBe(false);
+    expect(isFutureMonth("nope", reference)).toBe(false);
   });
 });
 

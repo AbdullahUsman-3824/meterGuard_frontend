@@ -2,6 +2,8 @@ import { Stack, useRouter, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
 import { ActivityIndicator, useColorScheme, View } from "react-native";
+import { useLocalDataUpload } from "../src/hooks/useLocalDataUpload";
+import { api } from "../src/services/api";
 import { useAppStore } from "../src/store/useAppStore";
 import { useAuthStore } from "../src/store/useAuthStore";
 import { Colors, useThemeColors } from "../src/theme";
@@ -31,8 +33,11 @@ function AuthGate() {
 
 export default function RootLayout() {
   const hydrate = useAppStore((s) => s.hydrate);
+  const refresh = useAppStore((s) => s.refresh);
+  const appHydrated = useAppStore((s) => s.hydrated);
   const hydrateAuth = useAuthStore((s) => s.hydrate);
   const authHydrated = useAuthStore((s) => s.hydrated);
+  const token = useAuthStore((s) => s.token);
   const colorScheme = useColorScheme();
   const colors = useThemeColors();
 
@@ -40,6 +45,16 @@ export default function RootLayout() {
     hydrate();
     hydrateAuth();
   }, [hydrate, hydrateAuth]);
+
+  useEffect(() => {
+    if (!token || !appHydrated) return;
+    // A 401 here signs the user out via the API layer; network errors are ignored
+    // so the app keeps working offline with the last saved data.
+    api.me(token).catch(() => {});
+    refresh(token);
+  }, [token, appHydrated, refresh]);
+
+  useLocalDataUpload();
 
   if (!authHydrated) {
     return (
@@ -81,6 +96,10 @@ export default function RootLayout() {
         <Stack.Screen
           name="bills/add"
           options={{ title: "Add Monthly Bill", presentation: "modal" }}
+        />
+        <Stack.Screen
+          name="bills/[id]/edit"
+          options={{ title: "Edit Bill", presentation: "modal" }}
         />
         <Stack.Screen
           name="bills/[id]/actual"

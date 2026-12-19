@@ -34,10 +34,13 @@ This app should feel:
 - Use React Native with Expo
 - Use TypeScript
 - Use Zustand for state management
-- Local meter/reading data stays in AsyncStorage; account, bills, forecast and
-  anomaly data come from the FastAPI backend repo
+- Meters and readings are stored on the FastAPI backend (`/api/v1/meters`,
+  `/api/v1/meters/{id}/readings`) and cached on device for offline viewing;
+  bills, forecast and anomaly data also come from the backend repo
   (https://github.com/FakharCh24/meterguard_backend, cloned locally as the
-  sibling folder `../meterguard_backend`) via `src/services/api.ts`
+  sibling folder `../meterguard_backend`) via `src/services/api.ts`.
+  Phone-only data from older app versions (`mg_meters`/`mg_readings`) is only
+  kept until the one-time upload in `src/services/migration.ts` succeeds
 - Never call `fetch` directly from screens; use the helpers in `src/services/api.ts`
 - Keep backend feature engineering (`app/services/features.py` in the backend
   repo) shared between training and inference

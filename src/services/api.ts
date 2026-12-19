@@ -1,13 +1,20 @@
 import { Platform } from "react-native";
 import type {
   Anomaly,
+  ApiMeter,
+  ApiReading,
   AuthResponse,
   AuthUser,
   Bill,
   BillActualResult,
   BillInput,
+  BillUpdate,
+  Meter,
+  MeterInput,
   Prediction,
+  Reading,
 } from "../types";
+import { notifyUnauthorized } from "./authEvents";
 
 function defaultBaseUrl(): string {
   if (Platform.OS === "android") {
@@ -87,9 +94,46 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   }
 
   if (!response.ok) {
-    throw toApiError(response.status, payload);
+    const apiError = toApiError(response.status, payload);
+    if (isSessionExpiredError(apiError)) {
+      notifyUnauthorized();
+    }
+    throw apiError;
+  }
+  if (response.status === 204) {
+    return undefined as T;
   }
   return payload as T;
+}
+
+/** True when the server rejected the saved login token (not a wrong password). */
+export function isSessionExpiredError(error: ApiError): boolean {
+  return (
+    error.status === 401 &&
+    (error.code === "invalid_token" || error.code === "unauthenticated")
+  );
+}
+
+export function mapApiMeter(meter: ApiMeter): Meter {
+  return {
+    id: String(meter.id),
+    name: meter.name,
+    meterNumber: meter.meter_number ?? undefined,
+    safeLimit: meter.safe_limit,
+    billingCycleStartDate: String(meter.billing_cycle_start_day),
+    createdAt: meter.created_at,
+    updatedAt: meter.updated_at,
+  };
+}
+
+export function mapApiReading(reading: ApiReading): Reading {
+  return {
+    id: String(reading.id),
+    meterId: String(reading.meter_id),
+    reading: reading.reading,
+    recordedAt: reading.recorded_at,
+    createdAt: reading.created_at,
+  };
 }
 
 export function toApiError(status: number, payload: unknown): ApiError {
@@ -161,6 +205,21 @@ export const api = {
     });
   },
 
+  updateBill(token: string, billId: number, payload: BillUpdate): Promise<Bill> {
+    return request<Bill>(`/api/v1/bills/${billId}`, {
+      method: "PATCH",
+      token,
+      body: payload,
+    });
+  },
+
+  deleteBill(token: string, billId: number): Promise<void> {
+    return request<void>(`/api/v1/bills/${billId}`, {
+      method: "DELETE",
+      token,
+    });
+  },
+
   getPrediction(token: string): Promise<Prediction> {
     return request<Prediction>("/api/v1/predictions/next-month", { token });
   },
@@ -178,6 +237,80 @@ export const api = {
       method: "PATCH",
       token,
       body: { status },
+    });
+  },
+
+  async listMeters(token: string): Promise<Meter[]> {
+    const rows = await request<ApiMeter[]>("/api/v1/meters", { token });
+    return rows.map(mapApiMeter);
+  },
+
+  async createMeter(token: string, payload: MeterInput): Promise<Meter> {
+    const row = await request<ApiMeter>("/api/v1/meters", {
+      method: "POST",
+      token,
+      body: payload,
+    });
+    return mapApiMeter(row);
+  },
+
+  async getMeter(token: string, meterId: number): Promise<Meter> {
+    const row = await request<ApiMeter>(`/api/v1/meters/${meterId}`, { token });
+    return mapApiMeter(row);
+  },
+
+  async updateMeter(
+    token: string,
+    meterId: number,
+    payload: Partial<MeterInput>,
+  ): Promise<Meter> {
+    const row = await request<ApiMeter>(`/api/v1/meters/${meterId}`, {
+      method: "PATCH",
+      token,
+      body: payload,
+    });
+    return mapApiMeter(row);
+  },
+
+  deleteMeter(token: string, meterId: number): Promise<void> {
+    return request<void>(`/api/v1/meters/${meterId}`, {
+      method: "DELETE",
+      token,
+    });
+  },
+
+  async listReadings(token: string, meterId: number): Promise<Reading[]> {
+    const rows = await request<ApiReading[]>(
+      `/api/v1/meters/${meterId}/readings`,
+      { token },
+    );
+    return rows.map(mapApiReading);
+  },
+
+  async createReading(
+    token: string,
+    meterId: number,
+    payload: { reading: number; recorded_at: string },
+  ): Promise<Reading> {
+    const row = await request<ApiReading>(
+      `/api/v1/meters/${meterId}/readings`,
+      {
+        method: "POST",
+        token,
+        body: payload,
+      },
+    );
+    return mapApiReading(row);
+  },
+
+  deleteReading(
+    token: string,
+    meterId: number,
+    readingId: number,
+  ): Promise<void> {
+    return request<void>(`/api/v1/meters/${meterId}/readings/${readingId}`, {
+      method: "DELETE",
+      token,
     });
   },
 };

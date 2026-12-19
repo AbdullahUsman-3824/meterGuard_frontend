@@ -1,10 +1,12 @@
 import { create } from "zustand";
+import { setUnauthorizedHandler } from "../services/authEvents";
 import {
   clearSession,
   loadSession,
   saveSession,
 } from "../services/authStorage";
 import type { AuthUser } from "../types";
+import { useAppStore } from "./useAppStore";
 
 type AuthState = {
   token: string | null;
@@ -36,6 +38,12 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   logout: async () => {
     set({ token: null, user: null });
+    useAppStore.getState().reset();
     await clearSession();
   },
 }));
+
+// An expired or invalid token in any API call sends the user back to login.
+setUnauthorizedHandler(() => {
+  void useAuthStore.getState().logout();
+});

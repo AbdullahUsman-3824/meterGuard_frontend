@@ -1,87 +1,181 @@
-import { create } from 'zustand';
-import { Meter, Reading } from '../types';
+import { create } from "zustand";
+import { ApiError, api, isSessionExpiredError } from "../services/api";
 import {
+  clearServerCache,
+  loadCachedMeters,
+  loadCachedReadings,
   loadMeters,
-  saveMeters,
   loadReadings,
-  saveReadings,
-} from '../services/storage';
+  saveCachedMeters,
+  saveCachedReadings,
+} from "../services/storage";
+import { Meter, MeterInput, Reading } from "../types";
+
+type ReadingInput = {
+  reading: number;
+  recordedAt: string;
+};
 
 type AppState = {
   meters: Meter[];
   readings: Reading[];
   selectedMeterId: string | null;
   hydrated: boolean;
+  syncing: boolean;
+  syncError: string | null;
 
   // Lifecycle
   hydrate: () => Promise<void>;
+  refresh: (token: string) => Promise<void>;
+  reset: () => void;
 
-  // Meter actions
-  addMeter: (meter: Meter) => void;
-  updateMeter: (meter: Meter) => void;
-  deleteMeter: (id: string) => void;
+  // Meter actions (saved on the backend)
+  addMeter: (token: string, input: MeterInput) => Promise<Meter>;
+  updateMeter: (token: string, id: string, input: MeterInput) => Promise<Meter>;
+  deleteMeter: (token: string, id: string) => Promise<void>;
   setSelectedMeter: (id: string | null) => void;
 
-  // Reading actions
-  addReading: (reading: Reading) => void;
-  deleteReading: (id: string) => void;
+  // Reading actions (saved on the backend)
+  addReading: (
+    token: string,
+    meterId: string,
+    input: ReadingInput,
+  ) => Promise<Reading>;
+  deleteReading: (token: string, readingId: string) => Promise<void>;
 };
+
+function errorMessage(err: unknown, fallback: string): string {
+  return err instanceof ApiError ? err.message : fallback;
+}
 
 export const useAppStore = create<AppState>((set, get) => ({
   meters: [],
   readings: [],
   selectedMeterId: null,
   hydrated: false,
+  syncing: false,
+  syncError: null,
 
   hydrate: async () => {
-    const [meters, readings] = await Promise.all([
-      loadMeters(),
-      loadReadings(),
-    ]);
-    set({ meters, readings, selectedMeterId: meters[0]?.id ?? null, hydrated: true });
+    const [cachedMeters, cachedReadings, localMeters, localReadings] =
+      await Promise.all([
+        loadCachedMeters(),
+        loadCachedReadings(),
+        loadMeters(),
+        loadReadings(),
+      ]);
+    const hasCache = cachedMeters.length > 0 || cachedReadings.length > 0;
+    const meters = hasCache ? cachedMeters : localMeters;
+    const readings = hasCache ? cachedReadings : localReadings;
+    set({
+      meters,
+      readings,
+      selectedMeterId: meters[0]?.id ?? null,
+      hydrated: true,
+    });
   },
 
-  addMeter: (meter) => {
-    const meters = [...get().meters, meter];
-    set({ meters });
-    saveMeters(meters);
-    // Auto-select first meter
-    if (get().selectedMeterId === null) {
-      set({ selectedMeterId: meter.id });
+  refresh: async (token) => {
+    set({ syncing: true, syncError: null });
+    try {
+      const meters = await api.listMeters(token);
+      const readingLists = await Promise.all(
+        meters.map((meter) => api.listReadings(token, Number(meter.id))),
+      );
+      const readings = readingLists.flat();
+      const selected = get().selectedMeterId;
+      const selectedMeterId = meters.some((m) => m.id === selected)
+        ? selected
+        : (meters[0]?.id ?? null);
+      set({ meters, readings, selectedMeterId, syncing: false });
+      await Promise.all([
+        saveCachedMeters(meters),
+        saveCachedReadings(readings),
+      ]);
+    } catch (err) {
+      if (err instanceof ApiError && isSessionExpiredError(err)) {
+        // The auth layer is logging the user out; nothing to report here.
+        set({ syncing: false });
+        return;
+      }
+      const offline = err instanceof ApiError && err.isNetworkError;
+      set({
+        syncing: false,
+        syncError: offline
+          ? "You are offline - showing the last saved data."
+          : errorMessage(err, "Could not load meters from the server."),
+      });
     }
   },
 
-  updateMeter: (updated) => {
-    const meters = get().meters.map((m) => (m.id === updated.id ? updated : m));
-    set({ meters });
-    saveMeters(meters);
+  reset: () => {
+    set({
+      meters: [],
+      readings: [],
+      selectedMeterId: null,
+      syncing: false,
+      syncError: null,
+    });
+    void clearServerCache();
   },
 
-  deleteMeter: (id) => {
+  addMeter: async (token, input) => {
+    const meter = await api.createMeter(token, input);
+    const meters = [...get().meters, meter];
+    const selectedMeterId = get().selectedMeterId ?? meter.id;
+    set({ meters, selectedMeterId });
+    await saveCachedMeters(meters);
+    return meter;
+  },
+
+  updateMeter: async (token, id, input) => {
+    const meter = await api.updateMeter(token, Number(id), input);
+    const meters = get().meters.map((m) => (m.id === id ? meter : m));
+    set({ meters });
+    await saveCachedMeters(meters);
+    return meter;
+  },
+
+  deleteMeter: async (token, id) => {
+    await api.deleteMeter(token, Number(id));
     const meters = get().meters.filter((m) => m.id !== id);
-    // Also remove all readings for that meter
     const readings = get().readings.filter((r) => r.meterId !== id);
-    // Update selectedMeterId if needed
     const selectedMeterId =
-      get().selectedMeterId === id ? (meters[0]?.id ?? null) : get().selectedMeterId;
+      get().selectedMeterId === id
+        ? (meters[0]?.id ?? null)
+        : get().selectedMeterId;
     set({ meters, readings, selectedMeterId });
-    saveMeters(meters);
-    saveReadings(readings);
+    await Promise.all([
+      saveCachedMeters(meters),
+      saveCachedReadings(readings),
+    ]);
   },
 
   setSelectedMeter: (id) => {
     set({ selectedMeterId: id });
   },
 
-  addReading: (reading) => {
+  addReading: async (token, meterId, input) => {
+    const reading = await api.createReading(token, Number(meterId), {
+      reading: input.reading,
+      recorded_at: input.recordedAt,
+    });
     const readings = [...get().readings, reading];
     set({ readings });
-    saveReadings(readings);
+    await saveCachedReadings(readings);
+    return reading;
   },
 
-  deleteReading: (id) => {
-    const readings = get().readings.filter((r) => r.id !== id);
+  deleteReading: async (token, readingId) => {
+    const target = get().readings.find((r) => r.id === readingId);
+    if (!target) return;
+    await api.deleteReading(
+      token,
+      Number(target.meterId),
+      Number(readingId),
+    );
+    const readings = get().readings.filter((r) => r.id !== readingId);
     set({ readings });
-    saveReadings(readings);
+    await saveCachedReadings(readings);
   },
 }));

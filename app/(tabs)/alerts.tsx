@@ -12,24 +12,30 @@ import {
 import { Button } from "../../src/components/ui/Button";
 import { Card } from "../../src/components/ui/Card";
 import { EmptyState } from "../../src/components/ui/EmptyState";
-import { useAnomalies } from "../../src/hooks/useRemoteData";
+import { useAnomalies, useBills } from "../../src/hooks/useRemoteData";
 import { ApiError, api } from "../../src/services/api";
 import { useAuthStore } from "../../src/store/useAuthStore";
 import { Colors, FontSize, FontWeight, Spacing } from "../../src/theme";
 import type { Anomaly } from "../../src/types";
 import { formatMonthLabel, formatNumber } from "../../src/utils/format";
 
+// Mirrors the backend default for settings.min_anomaly_months.
+const MIN_ANOMALY_MONTHS = 8;
+
 export default function AlertsScreen() {
   const token = useAuthStore((s) => s.token);
   const anomalies = useAnomalies();
+  const bills = useBills();
   const reloadAnomalies = anomalies.reload;
+  const reloadBills = bills.reload;
   const [busyId, setBusyId] = useState<number | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   useFocusEffect(
     useCallback(() => {
       reloadAnomalies();
-    }, [reloadAnomalies]),
+      reloadBills();
+    }, [reloadAnomalies, reloadBills]),
   );
 
   async function toggleStatus(anomaly: Anomaly) {
@@ -53,6 +59,9 @@ export default function AlertsScreen() {
   }
 
   const items = anomalies.data ?? [];
+  const billCount = bills.data?.length ?? 0;
+  const needsMoreHistory =
+    bills.data !== null && items.length === 0 && billCount < MIN_ANOMALY_MONTHS;
 
   return (
     <ScrollView
@@ -62,7 +71,10 @@ export default function AlertsScreen() {
       refreshControl={
         <RefreshControl
           refreshing={anomalies.loading}
-          onRefresh={anomalies.reload}
+          onRefresh={() => {
+            anomalies.reload();
+            bills.reload();
+          }}
           tintColor={Colors.primary}
         />
       }
@@ -82,11 +94,19 @@ export default function AlertsScreen() {
           ) : null}
         </Card>
       ) : items.length === 0 ? (
-        <EmptyState
-          icon={<Ionicons name="shield-checkmark-outline" size={48} color={Colors.success} />}
-          title="No unusual usage detected"
-          message="Your recorded months follow your household's normal pattern. Alerts appear here when a month deviates significantly."
-        />
+        needsMoreHistory ? (
+          <EmptyState
+            icon={<Ionicons name="receipt-outline" size={48} color={Colors.primary} />}
+            title="Add more bills to get alerts"
+            message={`Alerts need at least ${MIN_ANOMALY_MONTHS} recorded months. You have ${billCount}.`}
+          />
+        ) : (
+          <EmptyState
+            icon={<Ionicons name="shield-checkmark-outline" size={48} color={Colors.success} />}
+            title="No unusual usage detected"
+            message="Your recorded months follow your household's normal pattern. Alerts appear here when a month deviates significantly."
+          />
+        )
       ) : (
         items.map((anomaly: Anomaly) => (
           <Card key={anomaly.id} style={styles.card}>

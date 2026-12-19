@@ -1,7 +1,10 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useState } from "react";
 import {
+  ActivityIndicator,
   FlatList,
+  RefreshControl,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -11,7 +14,9 @@ import { Button } from "../../src/components/ui/Button";
 import { Card } from "../../src/components/ui/Card";
 import { EmptyState } from "../../src/components/ui/EmptyState";
 import { ProgressBar } from "../../src/components/ui/ProgressBar";
+import { ApiError } from "../../src/services/api";
 import { useAppStore } from "../../src/store/useAppStore";
+import { useAuthStore } from "../../src/store/useAuthStore";
 import { Colors, FontSize, FontWeight, Spacing } from "../../src/theme";
 import { Meter } from "../../src/types";
 import {
@@ -23,14 +28,45 @@ import { confirm } from "../../src/utils/confirm";
 
 export default function MetersScreen() {
   const router = useRouter();
-  const { meters, readings, deleteMeter, setSelectedMeter } = useAppStore();
+  const token = useAuthStore((s) => s.token);
+  const {
+    meters,
+    readings,
+    syncing,
+    syncError,
+    refresh,
+    deleteMeter,
+    setSelectedMeter,
+  } = useAppStore();
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (token) refresh(token);
+    }, [token, refresh]),
+  );
 
   async function handleDelete(meter: Meter) {
+    if (!token) return;
     const ok = await confirm(
       "Delete Meter",
       `Delete "${meter.name}" and all its readings? This cannot be undone.`,
     );
-    if (ok) deleteMeter(meter.id);
+    if (!ok) return;
+    setDeletingId(meter.id);
+    setActionError(null);
+    try {
+      await deleteMeter(token, meter.id);
+    } catch (err) {
+      setActionError(
+        err instanceof ApiError
+          ? err.message
+          : "Could not delete the meter. Please try again.",
+      );
+    } finally {
+      setDeletingId(null);
+    }
   }
 
   function handleSelectMeter(id: string) {
@@ -42,6 +78,7 @@ export default function MetersScreen() {
     const consumed = getConsumedUnits(readings, item);
     const percent = getProgressPercent(consumed, item.safeLimit);
     const status = getProgressStatus(percent);
+    const busy = deletingId === item.id;
 
     return (
       <Card style={styles.meterCard}>
@@ -62,6 +99,7 @@ export default function MetersScreen() {
           <View style={styles.meterActions}>
             <TouchableOpacity
               onPress={() => router.push(`../meters/${item.id}/edit`)}
+              disabled={deletingId !== null}
               style={styles.actionBtn}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
@@ -73,10 +111,15 @@ export default function MetersScreen() {
             </TouchableOpacity>
             <TouchableOpacity
               onPress={() => handleDelete(item)}
+              disabled={deletingId !== null}
               style={styles.actionBtn}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
-              <Ionicons name="trash-outline" size={18} color={Colors.danger} />
+              {busy ? (
+                <ActivityIndicator size="small" color={Colors.danger} />
+              ) : (
+                <Ionicons name="trash-outline" size={18} color={Colors.danger} />
+              )}
             </TouchableOpacity>
           </View>
         </TouchableOpacity>
@@ -102,6 +145,23 @@ export default function MetersScreen() {
         renderItem={renderMeter}
         contentContainerStyle={styles.list}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={syncing}
+            onRefresh={() => {
+              if (token) refresh(token);
+            }}
+            tintColor={Colors.primary}
+          />
+        }
+        ListHeaderComponent={
+          actionError || syncError ? (
+            <View style={styles.notes}>
+              {actionError ? <Text style={styles.actionError}>{actionError}</Text> : null}
+              {syncError ? <Text style={styles.syncNote}>{syncError}</Text> : null}
+            </View>
+          ) : null
+        }
         ListEmptyComponent={
           <EmptyState
             icon={<Ionicons name="flash" size={48} color={Colors.primary} />}
@@ -130,6 +190,18 @@ const styles = StyleSheet.create({
   list: {
     padding: Spacing.lg,
     paddingBottom: 80,
+  },
+  notes: {
+    marginBottom: Spacing.md,
+  },
+  actionError: {
+    color: Colors.danger,
+    fontSize: FontSize.body,
+    marginBottom: Spacing.xs,
+  },
+  syncNote: {
+    color: Colors.warning,
+    fontSize: FontSize.caption,
   },
   meterCard: {
     marginBottom: Spacing.md,

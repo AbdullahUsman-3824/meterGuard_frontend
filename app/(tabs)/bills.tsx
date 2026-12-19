@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
   RefreshControl,
@@ -14,19 +14,25 @@ import { Button } from "../../src/components/ui/Button";
 import { Card } from "../../src/components/ui/Card";
 import { EmptyState } from "../../src/components/ui/EmptyState";
 import { useBills, usePrediction } from "../../src/hooks/useRemoteData";
+import { ApiError, api } from "../../src/services/api";
 import { useAuthStore } from "../../src/store/useAuthStore";
 import { Colors, FontSize, FontWeight, Spacing } from "../../src/theme";
 import type { Bill } from "../../src/types";
+import { billErrorMessage } from "../../src/utils/billForm";
+import { confirm } from "../../src/utils/confirm";
 import { formatMoney, formatMonthLabel, formatNumber } from "../../src/utils/format";
 
 export default function BillsScreen() {
   const router = useRouter();
+  const token = useAuthStore((s) => s.token);
   const user = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
   const bills = useBills();
   const prediction = usePrediction();
   const reloadBills = bills.reload;
   const reloadPrediction = prediction.reload;
+  const [busyId, setBusyId] = useState<number | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -38,6 +44,29 @@ export default function BillsScreen() {
   async function handleSignOut() {
     await logout();
     router.replace("/(auth)/login");
+  }
+
+  async function handleDelete(bill: Bill) {
+    if (!token) return;
+    const ok = await confirm(
+      "Delete Bill",
+      `Delete the bill for ${formatMonthLabel(bill.billing_month)}? This cannot be undone.`,
+    );
+    if (!ok) return;
+    setBusyId(bill.id);
+    setActionError(null);
+    try {
+      await api.deleteBill(token, bill.id);
+      await Promise.all([reloadBills(), reloadPrediction()]);
+    } catch (err) {
+      setActionError(
+        err instanceof ApiError
+          ? billErrorMessage(err)
+          : "Could not delete the bill. Please try again.",
+      );
+    } finally {
+      setBusyId(null);
+    }
   }
 
   return (
@@ -103,13 +132,28 @@ export default function BillsScreen() {
                     {bill.is_confirmed ? "Actual confirmed" : "Recorded"}
                   </Text>
                 </View>
-                {!bill.is_confirmed ? (
+                <View style={styles.rowActions}>
+                  {!bill.is_confirmed ? (
+                    <Button
+                      label="Confirm actual"
+                      variant="secondary"
+                      onPress={() => router.push(`/bills/${bill.id}/actual`)}
+                    />
+                  ) : null}
                   <Button
-                    label="Confirm actual"
+                    label="Edit"
                     variant="secondary"
-                    onPress={() => router.push(`/bills/${bill.id}/actual`)}
+                    onPress={() => router.push(`/bills/${bill.id}/edit`)}
+                    disabled={busyId !== null}
                   />
-                ) : null}
+                  <Button
+                    label="Delete"
+                    variant="danger"
+                    onPress={() => handleDelete(bill)}
+                    loading={busyId === bill.id}
+                    disabled={busyId !== null && busyId !== bill.id}
+                  />
+                </View>
               </View>
             ))}
           </View>
@@ -123,6 +167,7 @@ export default function BillsScreen() {
             style={styles.empty}
           />
         )}
+        {actionError ? <Text style={styles.actionError}>{actionError}</Text> : null}
         {bills.error ? <Text style={styles.error}>{bills.error}</Text> : null}
       </Card>
 
@@ -171,6 +216,9 @@ const styles = StyleSheet.create({
   rowInfo: {
     flex: 1,
   },
+  rowActions: {
+    gap: Spacing.xs,
+  },
   rowMonth: {
     fontSize: FontSize.body,
     fontWeight: FontWeight.semiBold,
@@ -189,6 +237,11 @@ const styles = StyleSheet.create({
   empty: {
     minHeight: 120,
     paddingVertical: Spacing.lg,
+  },
+  actionError: {
+    color: Colors.danger,
+    fontSize: FontSize.caption,
+    marginTop: Spacing.sm,
   },
   error: {
     color: Colors.warning,
