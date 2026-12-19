@@ -1,0 +1,55 @@
+name: Mobile CI
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - "app/**"
+      - "src/**"
+      - "components/**"
+      - "constants/**"
+      - "hooks/**"
+      - "package.json"
+      - "package-lock.json"
+      - "tsconfig.json"
+      - "app.json"
+      - ".github/workflows/mobile-ci.yml"
+  pull_request:
+    paths:
+      - "app/**"
+      - "src/**"
+      - "components/**"
+      - "constants/**"
+      - "hooks/**"
+      - "package.json"
+      - "package-lock.json"
+      - "tsconfig.json"
+      - "app.json"
+      - ".github/workflows/mobile-ci.yml"
+  workflow_dispatch:
+
+jobs:
+  checks:
+    name: Type-check, lint and unit tests (mobile)
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type-check
+        run: npx tsc --noEmit
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Unit tests
+        run: npm test -- --ci
