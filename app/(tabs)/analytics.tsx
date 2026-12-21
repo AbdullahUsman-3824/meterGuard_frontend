@@ -6,6 +6,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TouchableOpacity,
   View,
 } from "react-native";
 import { ConsumptionChart } from "../../src/components/charts/ConsumptionChart";
@@ -14,12 +15,14 @@ import { Card } from "../../src/components/ui/Card";
 import { SectionHeader } from "../../src/components/ui/SectionHeader";
 import { usePredictionHistory } from "../../src/hooks/useRemoteData";
 import { useAppStore } from "../../src/store/useAppStore";
-import { Colors, FontSize, FontWeight, Spacing } from "../../src/theme";
+import { Colors, FontSize, FontWeight, Radius, Spacing } from "../../src/theme";
 import { Reading } from "../../src/types";
 import { getMonthlyHistory } from "../../src/utils/calculations";
+import { formatNumber } from "../../src/utils/format";
 
 export default function AnalyticsScreen() {
-  const { meters, readings, selectedMeterId } = useAppStore();
+  const { meters, readings, selectedMeterId, setSelectedMeter } =
+    useAppStore();
   const history = usePredictionHistory();
   const reloadHistory = history.reload;
 
@@ -61,6 +64,38 @@ export default function AnalyticsScreen() {
         onRetry={history.reload}
       />
 
+      {meters.length > 1 ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.meterChips}
+          contentContainerStyle={styles.meterChipsContent}
+        >
+          {meters.map((item) => {
+            const isActive = item.id === meter?.id;
+            return (
+              <TouchableOpacity
+                key={item.id}
+                onPress={() => setSelectedMeter(item.id)}
+                style={[
+                  styles.meterChip,
+                  isActive && styles.meterChipActive,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.meterChipText,
+                    isActive && styles.meterChipTextActive,
+                  ]}
+                >
+                  {item.name}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      ) : null}
+
       {meter ? (
         <>
           <SectionHeader title={meter.name} style={styles.header} />
@@ -81,7 +116,9 @@ export default function AnalyticsScreen() {
                 ]}
               >
                 <Text style={styles.tableLabel}>{item.label}</Text>
-                <Text style={styles.tableValue}>{item.units} units</Text>
+                <Text style={styles.tableValue}>
+                  {formatNumber(item.units)} units
+                </Text>
               </View>
             ))}
           </Card>
@@ -105,7 +142,9 @@ export default function AnalyticsScreen() {
                   ]}
                 >
                   <View>
-                    <Text style={styles.tableValue}>{r.reading} units</Text>
+                    <Text style={styles.tableValue}>
+                      {formatNumber(r.reading)} units
+                    </Text>
                     <Text style={styles.tableLabel}>
                       {new Date(r.recordedAt).toLocaleDateString("en-PK", {
                         day: "numeric",
@@ -120,7 +159,9 @@ export default function AnalyticsScreen() {
                       const next = meterReadings[index - 1];
                       const diff = next.reading - prev.reading;
                       return diff > 0 ? (
-                        <Text style={styles.diffText}>+{diff}</Text>
+                        <Text style={styles.diffText}>
+                          +{formatNumber(diff)}
+                        </Text>
                       ) : null;
                     })()}
                 </View>
@@ -154,6 +195,34 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: Spacing.lg,
+  },
+  meterChips: {
+    marginBottom: Spacing.md,
+  },
+  meterChipsContent: {
+    gap: Spacing.sm,
+    paddingRight: Spacing.lg,
+  },
+  meterChip: {
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    borderRadius: Radius.xl,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.surface,
+  },
+  meterChipActive: {
+    borderColor: Colors.primary,
+    backgroundColor: Colors.surfaceSecondary,
+  },
+  meterChipText: {
+    fontSize: FontSize.caption,
+    fontWeight: FontWeight.medium,
+    color: Colors.textSecondary,
+  },
+  meterChipTextActive: {
+    color: Colors.primary,
+    fontWeight: FontWeight.semiBold,
   },
   header: {
     marginBottom: Spacing.lg,

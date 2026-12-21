@@ -1,11 +1,22 @@
 import {
   getConsumedUnits,
+  getCurrentCycleEndDate,
+  getCurrentCycleLengthDays,
+  getCurrentCycleStartDate,
   getDailyAverage,
+  getDaysRemainingInCycle,
+  getDaysSinceCycleStart,
   getProgressPercent,
   getProgressStatus,
   getRemainingUnits,
 } from "../calculations";
 import type { Meter, Reading } from "../../types";
+
+function localDateString(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+}
 
 const meter = {
   id: "m1",
@@ -52,5 +63,51 @@ describe("consumption calculations", () => {
     expect(getProgressStatus(50)).toBe("safe");
     expect(getProgressStatus(80)).toBe("warning");
     expect(getProgressStatus(95)).toBe("danger");
+  });
+});
+
+describe("billing cycle calculations", () => {
+  it("starts the cycle in the current month once the cycle day is reached", () => {
+    const reference = new Date(2026, 2, 20, 12); // 20 Mar 2026
+    expect(localDateString(getCurrentCycleStartDate("15", reference))).toBe(
+      "2026-03-15",
+    );
+    expect(localDateString(getCurrentCycleEndDate("15", reference))).toBe(
+      "2026-04-15",
+    );
+    expect(getCurrentCycleLengthDays("15", reference)).toBe(31);
+  });
+
+  it("uses the previous month's cycle start before the cycle day", () => {
+    const reference = new Date(2026, 2, 10, 12); // 10 Mar 2026
+    expect(localDateString(getCurrentCycleStartDate("15", reference))).toBe(
+      "2026-02-15",
+    );
+    expect(getCurrentCycleLengthDays("15", reference)).toBe(28);
+  });
+
+  it("clamps day 31 to the last day of shorter months", () => {
+    const reference = new Date(2026, 1, 28, 12); // 28 Feb 2026
+    expect(localDateString(getCurrentCycleStartDate("31", reference))).toBe(
+      "2026-02-28",
+    );
+    expect(localDateString(getCurrentCycleEndDate("31", reference))).toBe(
+      "2026-03-31",
+    );
+    expect(getCurrentCycleLengthDays("31", reference)).toBe(31);
+  });
+
+  it("counts cycle days inclusively and returns days left in the cycle", () => {
+    const reference = new Date(2026, 11, 21, 15); // 21 Dec 2026
+    expect(getDaysSinceCycleStart("1", reference)).toBe(21);
+    expect(getCurrentCycleLengthDays("1", reference)).toBe(31);
+    expect(getDaysRemainingInCycle("1", reference)).toBe(10);
+    expect(
+      getDaysSinceCycleStart("1", new Date(2026, 11, 1, 8)),
+    ).toBe(1);
+
+    const midCycle = new Date(2026, 2, 10, 12); // 10 Mar 2026
+    expect(getDaysSinceCycleStart("15", midCycle)).toBe(24);
+    expect(getDaysRemainingInCycle("15", midCycle)).toBe(4);
   });
 });

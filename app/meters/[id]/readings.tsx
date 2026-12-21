@@ -17,6 +17,7 @@ import { useAuthStore } from "../../../src/store/useAuthStore";
 import { Colors, FontSize, FontWeight, Spacing } from "../../../src/theme";
 import { Reading } from "../../../src/types";
 import { confirm } from "../../../src/utils/confirm";
+import { formatNumber } from "../../../src/utils/format";
 
 export default function ReadingsScreen() {
   const router = useRouter();
@@ -87,7 +88,9 @@ export default function ReadingsScreen() {
         ]}
       >
         <View style={styles.rowLeft}>
-          <Text style={styles.readingValue}>{item.reading}</Text>
+          <Text style={styles.readingValue}>
+            {formatNumber(item.reading)}
+          </Text>
           <Text style={styles.readingDate}>
             {new Date(item.recordedAt).toLocaleDateString("en-PK", {
               weekday: "short",
@@ -99,7 +102,7 @@ export default function ReadingsScreen() {
         </View>
         <View style={styles.rowRight}>
           {diff !== null && diff > 0 && (
-            <Text style={styles.diffBadge}>+{diff} units</Text>
+            <Text style={styles.diffBadge}>+{formatNumber(diff)} units</Text>
           )}
           <TouchableOpacity
             onPress={() =>

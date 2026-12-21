@@ -9,6 +9,17 @@ type Props = {
 
 const screenWidth = Dimensions.get('window').width;
 
+function hexToRgb(hex: string) {
+  const clean = hex.replace('#', '');
+  return {
+    r: parseInt(clean.slice(0, 2), 16),
+    g: parseInt(clean.slice(2, 4), 16),
+    b: parseInt(clean.slice(4, 6), 16),
+  };
+}
+
+const primaryRgb = hexToRgb(Colors.primary);
+
 export function ConsumptionChart({ data }: Props) {
   if (data.length === 0 || data.every((d) => d.units === 0)) {
     return (
@@ -35,7 +46,8 @@ export function ConsumptionChart({ data }: Props) {
           backgroundGradientFrom: Colors.surface,
           backgroundGradientTo: Colors.surface,
           decimalPlaces: 0,
-          color: (opacity = 1) => `rgba(54, 200, 82, ${opacity})`,
+          color: (opacity = 1) =>
+            `rgba(${primaryRgb.r}, ${primaryRgb.g}, ${primaryRgb.b}, ${opacity})`,
           labelColor: () => Colors.textSecondary,
           propsForDots: {
             r: '4',

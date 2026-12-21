@@ -11,7 +11,6 @@ import {
   Text,
   View,
 } from "react-native";
-import { z } from "zod";
 import { Button } from "../../../src/components/ui/Button";
 import { EmptyState } from "../../../src/components/ui/EmptyState";
 import { Input } from "../../../src/components/ui/Input";
@@ -20,34 +19,14 @@ import { useAppStore } from "../../../src/store/useAppStore";
 import { useAuthStore } from "../../../src/store/useAuthStore";
 import { Colors, FontSize, Spacing } from "../../../src/theme";
 import type { Meter } from "../../../src/types";
+import {
+  BILLING_CYCLE_DAY_HINT,
+  MeterDetailsValues,
+  meterDetailsSchema,
+  sanitizeBillingCycleDayInput,
+} from "../../../src/utils/meterForm";
 
-const schema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(1, "Meter name is required")
-    .max(80, "Meter name must be 80 characters or fewer"),
-  meterNumber: z
-    .string()
-    .trim()
-    .max(40, "Meter number must be 40 characters or fewer"),
-  safeLimit: z
-    .string()
-    .min(1, "Safe limit is required")
-    .refine(
-      (v) => !isNaN(Number(v)) && Number(v) > 0 && Number(v) <= 100000,
-      "Must be a number between 1 and 100000",
-    ),
-  billingCycleStartDate: z
-    .string()
-    .min(1, "Billing cycle start day is required")
-    .refine((v) => {
-      const n = Number(v);
-      return !isNaN(n) && Number.isInteger(n) && n >= 1 && n <= 31;
-    }, "Enter a valid day (1-31)"),
-});
-
-type FormValues = z.infer<typeof schema>;
+type FormValues = MeterDetailsValues;
 
 export default function EditMeterScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -91,7 +70,7 @@ function EditMeterForm({ meter }: { meter: Meter }) {
     handleSubmit,
     formState: { errors },
   } = useForm<FormValues>({
-    resolver: zodResolver(schema),
+    resolver: zodResolver(meterDetailsSchema),
     defaultValues: {
       name: meter.name,
       meterNumber: meter.meterNumber ?? "",
@@ -184,9 +163,12 @@ function EditMeterForm({ meter }: { meter: Meter }) {
               label="Billing Cycle Start Day"
               placeholder="DD"
               value={value}
-              onChangeText={onChange}
-              keyboardType="numeric"
+              onChangeText={(text) =>
+                onChange(sanitizeBillingCycleDayInput(text))
+              }
+              keyboardType="number-pad"
               maxLength={2}
+              hint={BILLING_CYCLE_DAY_HINT}
               error={errors.billingCycleStartDate?.message}
             />
           )}

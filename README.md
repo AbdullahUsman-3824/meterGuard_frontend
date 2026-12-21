@@ -15,10 +15,11 @@ as well; the last downloaded copy is cached on the phone for offline viewing.
 ## Features
 
 - **Accounts** — register / login with email and password (JWT, PBKDF2-hashed passwords).
-  From the Bills tab → **Account**, users can edit their name and household
-  size, change their password (other devices are signed out), or permanently
-  delete their account and all of its data. Repeated wrong passwords at login
-  are rate-limited by the server.
+  From the **Account** screen (tap the account icon in the top-right header on
+  any tab), users can edit their name and household size, sign out, change
+  their password (other devices are signed out), or permanently delete their
+  account and all of its data. Repeated wrong passwords at login are
+  rate-limited by the server.
 - **Monthly bills** — add the month, units consumed and optional amount paid;
   edit or delete any bill (with confirmation); confirm the actual bill later so
   the forecast error is recorded as training feedback. Months before `2000-01`
@@ -164,7 +165,7 @@ npx expo start
 # Backend (pytest) — from the meterguard_backend repo
 python -m pytest -q
 
-# Mobile (type-check, lint, 57 Jest tests) — from this repo
+# Mobile (type-check, lint, 66 Jest tests) — from this repo
 npx tsc --noEmit
 npm run lint
 npm test

@@ -3,6 +3,7 @@ import { Link, useRouter } from "expo-router";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import {
+  Image,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -67,7 +68,13 @@ export default function LoginScreen() {
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Text style={styles.brand}>MeterGuard</Text>
+        <View style={styles.brandRow}>
+          <Image
+            source={require("../../assets/images/icon.png")}
+            style={styles.logo}
+          />
+          <Text style={styles.brand}>MeterGuard</Text>
+        </View>
         <Text style={styles.subtitle}>
           Sign in to sync your bills and get cloud forecasts and usage alerts.
         </Text>
@@ -136,11 +143,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.xl,
     paddingVertical: Spacing.xxl,
   },
+  brandRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.md,
+    marginBottom: Spacing.sm,
+  },
+  logo: {
+    width: 56,
+    height: 56,
+    borderRadius: 14,
+  },
   brand: {
     fontSize: FontSize.largeStat,
     fontWeight: FontWeight.semiBold,
     color: Colors.primary,
-    marginBottom: Spacing.xs,
   },
   subtitle: {
     fontSize: FontSize.body,

@@ -50,7 +50,7 @@ const styles = StyleSheet.create({
   },
   track: {
     height: 4,
-    backgroundColor: "#2e2e2e",
+    backgroundColor: Colors.border,
     borderRadius: Radius.xl,
     overflow: "hidden",
   },

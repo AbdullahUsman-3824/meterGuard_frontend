@@ -202,8 +202,9 @@ type AppState = {
 
 - **Mobile app (Expo / React Native)**
   - Auth screens: `app/(auth)/login.tsx`, `app/(auth)/register.tsx`
-  - Account screen: `app/account.tsx` (edit profile, change password,
-    delete account with password confirmation)
+  - Account screen: `app/account.tsx` (opened from the header account icon:
+    edit profile, sign out, change password, delete account with password
+    confirmation)
   - Bills tab: `app/(tabs)/bills.tsx`, add form `app/bills/add.tsx`,
     calculator `app/bills/calculate.tsx`,
     edit form `app/bills/[id]/edit.tsx`,

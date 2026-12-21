@@ -3,6 +3,7 @@ import { Link, useRouter } from "expo-router";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import {
+  Image,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -16,6 +17,10 @@ import { Input } from "../../src/components/ui/Input";
 import { ApiError, api } from "../../src/services/api";
 import { useAuthStore } from "../../src/store/useAuthStore";
 import { Colors, FontSize, FontWeight, Spacing } from "../../src/theme";
+import {
+  HOUSEHOLD_SIZE_HINT,
+  sanitizeHouseholdSizeInput,
+} from "../../src/utils/meterForm";
 
 const schema = z.object({
   name: z.string().trim().min(2, "Enter your name"),
@@ -79,9 +84,15 @@ export default function RegisterScreen() {
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Text style={styles.brand}>Create Account</Text>
+        <View style={styles.brandRow}>
+          <Image
+            source={require("../../assets/images/icon.png")}
+            style={styles.logo}
+          />
+          <Text style={styles.brand}>MeterGuard</Text>
+        </View>
         <Text style={styles.subtitle}>
-          Your household size helps the forecast model estimate your usage.
+          Create your account to track usage and get monthly bill forecasts.
         </Text>
 
         <Controller
@@ -137,11 +148,13 @@ export default function RegisterScreen() {
             <Input
               label="Household Size"
               value={value}
-              onChangeText={onChange}
+              onChangeText={(text) => onChange(sanitizeHouseholdSizeInput(text))}
               onBlur={onBlur}
               error={errors.householdSize?.message}
+              hint={HOUSEHOLD_SIZE_HINT}
               placeholder="e.g. 4"
               keyboardType="number-pad"
+              maxLength={2}
             />
           )}
         />
@@ -177,11 +190,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.xl,
     paddingVertical: Spacing.xxl,
   },
+  brandRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.md,
+    marginBottom: Spacing.sm,
+  },
+  logo: {
+    width: 56,
+    height: 56,
+    borderRadius: 14,
+  },
   brand: {
     fontSize: FontSize.largeStat,
     fontWeight: FontWeight.semiBold,
     color: Colors.primary,
-    marginBottom: Spacing.xs,
   },
   subtitle: {
     fontSize: FontSize.body,

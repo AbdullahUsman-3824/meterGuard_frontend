@@ -30,14 +30,15 @@ Run (from the meterguard_backend repo):
 python -m pytest -q
 ```
 
-### Mobile — Jest (`jest-expo`, 57 tests)
+### Mobile — Jest (`jest-expo`, 66 tests)
 
 | File | Coverage |
 |---|---|
 | `src/utils/__tests__/format.test.ts` | Month label formatting, `currentMonth`, `isValidMonth`, `isFutureMonth`, `isMonthTooOld` / `OLDEST_BILL_MONTH`, number/money formatting |
 | `src/services/__tests__/api.test.ts` | `toApiError` shapes, `mapApiMeter`/`mapApiReading`, `isSessionExpiredError`, bill PATCH/DELETE/calculate, meter and reading API calls (add/update rules), account calls (`PATCH /auth/me`, change password, delete account), forecast/anomaly history, 401 expiry logging out vs wrong password / 403 / 429 not logging out |
 | `src/utils/__tests__/billForm.test.ts` | Bill form schema (old/future/malformed months), `billErrorMessage` codes (`duplicate_month`, `future_month`, `month_too_old`), reading form schema |
-| `src/utils/__tests__/calculations.test.ts` | Consumed units, remaining units, daily average, progress percent/status |
+| `src/utils/__tests__/calculations.test.ts` | Consumed units, remaining units, daily average, progress percent/status, billing cycle start/end/length (including day-31 clamping and days remaining) |
+| `src/utils/__tests__/meterForm.test.ts` | Meter details schema (billing cycle day 1–31, clearer error for 99, rejects 0/empty/decimals/text), numeric input sanitizers for cycle day and household size |
 
 Run:
 
@@ -75,7 +76,7 @@ Running it twice in a row without data changes → second run is **rejected**
 | M10 | User isolation | Log out, register a second account | Second account sees no bills/forecast/alerts from the first |
 | M11 | Offline cache | Load bills/forecast online, enable airplane mode, reopen tab | Last snapshot shown with offline note; no crash |
 | M12 | Meter tracker synced | Add/edit/delete a meter and a reading online; reopen the app | Changes are on the server and still shown after restart; offline shows last saved meters/readings with a note |
-| M13 | Sign out | Bills tab → Sign Out | Returns to login screen; reopening app stays logged out |
+| M13 | Sign out | Header account icon → Account → Sign Out | Returns to login screen; reopening app stays logged out |
 | M14 | Health | Open `https://<space>.hf.space/health` | `status: ok`, database ok, both models loaded |
 | M15 | CI | Open a PR touching `MeterGuard/src/` and one touching `meterguard_backend/` | Mobile CI and Backend CI jobs pass |
 | M16 | Edit bill | Bills tab → Edit a bill → change units/amount → Save Changes | Bill row and forecast refresh; blank amount clears `amount_paid`; editing a confirmed bill works |
@@ -87,7 +88,7 @@ Running it twice in a row without data changes → second run is **rejected**
 | M22 | Reading rules | Add a reading lower than the last one / future dated | Server message shown under the Meter Reading field |
 | M23 | Alerts history hint | New account with fewer than 8 bills | Alerts tab shows "Add more bills to get alerts" |
 | M24 | Upload phone data | Device with legacy `mg_meters`/`mg_readings` data logs in | App asks before uploading; meters then readings upload oldest→newest; a failed upload can be retried without duplicates; phone copy removed only after full success |
-| M25 | Edit profile | Bills tab → Account → change name / household size → Save Profile | Confirmation "Profile saved.", greeting uses the new name, values stay after reopening |
+| M25 | Edit profile | Header account icon → Account → change name / household size → Save Profile | Confirmation "Profile saved.", greeting uses the new name, values stay after reopening |
 | M26 | Change password | Account → enter current password, new password twice → Change Password | "Password changed. Other devices were signed out."; old token/device is logged out; wrong current password shows error under the field |
 | M27 | Delete account | Account → enter password → Delete Account → confirm | Returns to login; logging in again fails; another account's data is untouched |
 | M28 | Login lockout | Enter a wrong password 5 times | Server message "Too many wrong passwords. Try again in N minutes." (app does not crash or clear anything) |
@@ -117,6 +118,6 @@ Running it twice in a row without data changes → second run is **rejected**
 ## 4. Exit Criteria
 
 - All 45 backend pytest tests pass.
-- `npx tsc --noEmit`, `npm run lint`, and all 57 Jest tests pass.
+- `npx tsc --noEmit`, `npm run lint`, and all 66 Jest tests pass.
 - Manual cases M1–M33 pass against the deployed Space and Expo build.
 - CI workflows green on the default branch.

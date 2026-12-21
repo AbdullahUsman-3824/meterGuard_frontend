@@ -31,7 +31,7 @@ export default function ActiveMeterSwitcher({
           <Ionicons
             name={isOpen ? "chevron-up" : "chevron-down"}
             size={20}
-            color="#9CA3AF"
+            color={Colors.textSecondary}
           />
         </TouchableOpacity>
 
@@ -60,7 +60,11 @@ export default function ActiveMeterSwitcher({
                     {item.name}
                   </Text>
                   {isActive ? (
-                    <Ionicons name="checkmark" size={16} color="#4FD1C5" />
+                    <Ionicons
+                      name="checkmark"
+                      size={16}
+                      color={Colors.primary}
+                    />
                   ) : null}
                 </TouchableOpacity>
               );
@@ -124,15 +128,14 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
   },
   switcherItemActive: {
-    borderColor: "#4FD1C5",
-    backgroundColor: "rgba(79, 209, 197, 0.08)",
+    borderColor: Colors.primary,
   },
   switcherItemText: {
     fontSize: FontSize.body,
     color: Colors.textPrimary,
   },
   switcherItemTextActive: {
-    color: "#4FD1C5",
+    color: Colors.primary,
     fontWeight: FontWeight.semiBold,
   },
 });

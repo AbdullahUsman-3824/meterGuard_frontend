@@ -12,10 +12,11 @@ import { Colors, Spacing, Radius, FontSize, FontWeight } from '../../theme';
 type Props = TextInputProps & {
   label: string;
   error?: string;
+  hint?: string;
   containerStyle?: ViewStyle;
 };
 
-export function Input({ label, error, containerStyle, ...inputProps }: Props) {
+export function Input({ label, error, hint, containerStyle, ...inputProps }: Props) {
   return (
     <View style={[styles.container, containerStyle]}>
       <Text style={styles.label}>{label}</Text>
@@ -25,7 +26,11 @@ export function Input({ label, error, containerStyle, ...inputProps }: Props) {
         selectionColor={Colors.primary}
         {...inputProps}
       />
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      {error ? (
+        <Text style={styles.error}>{error}</Text>
+      ) : hint ? (
+        <Text style={styles.hint}>{hint}</Text>
+      ) : null}
     </View>
   );
 }
@@ -61,5 +66,11 @@ const styles = StyleSheet.create({
     fontSize: FontSize.caption,
     color: Colors.danger,
     marginTop: Spacing.xs,
+  },
+  hint: {
+    fontSize: FontSize.caption,
+    color: Colors.textSecondary,
+    marginTop: Spacing.xs,
+    lineHeight: 16,
   },
 });

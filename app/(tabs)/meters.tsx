@@ -25,6 +25,7 @@ import {
   getProgressStatus,
 } from "../../src/utils/calculations";
 import { confirm } from "../../src/utils/confirm";
+import { formatNumber } from "../../src/utils/format";
 
 export default function MetersScreen() {
   const router = useRouter();
@@ -93,7 +94,7 @@ export default function MetersScreen() {
               <Text style={styles.meterNum}>#{item.meterNumber}</Text>
             ) : null}
             <Text style={styles.meterMeta}>
-              {consumed} / {item.safeLimit} units
+              {formatNumber(consumed)} / {formatNumber(item.safeLimit)} units
             </Text>
           </View>
           <View style={styles.meterActions}>

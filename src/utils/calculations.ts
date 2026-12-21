@@ -1,5 +1,7 @@
 import { Meter, Reading } from "../types";
 
+const DAY_MS = 1000 * 60 * 60 * 24;
+
 function getBillingCycleDay(billingCycleStartDate: string): number {
   const parsed = Number(billingCycleStartDate);
   if (!Number.isInteger(parsed)) {
@@ -8,38 +10,46 @@ function getBillingCycleDay(billingCycleStartDate: string): number {
   return Math.min(31, Math.max(1, parsed));
 }
 
+/** Cycle start in a given month, clamped to that month's last day. */
+function getCycleStartInMonth(
+  year: number,
+  month: number,
+  cycleDay: number,
+): Date {
+  const lastDay = new Date(year, month + 1, 0).getDate();
+  return new Date(year, month, Math.min(cycleDay, lastDay));
+}
+
 export function getCurrentCycleStartDate(
   billingCycleStartDate: string,
   referenceDate = new Date(),
 ): Date {
   const cycleDay = getBillingCycleDay(billingCycleStartDate);
-  const currentYear = referenceDate.getFullYear();
-  const currentMonth = referenceDate.getMonth();
-  const currentDay = referenceDate.getDate();
+  const year = referenceDate.getFullYear();
+  const month = referenceDate.getMonth();
 
-  const startThisMonth = new Date(
-    currentYear,
-    currentMonth,
-    Math.min(cycleDay, new Date(currentYear, currentMonth + 1, 0).getDate()),
-  );
-
-  if (currentDay >= cycleDay) {
+  const startThisMonth = getCycleStartInMonth(year, month, cycleDay);
+  // Compare with the clamped date so day 31 works in shorter months.
+  if (referenceDate.getTime() >= startThisMonth.getTime()) {
     return startThisMonth;
   }
 
-  const previousMonthDate = new Date(currentYear, currentMonth - 1, 1);
-  const previousMonthYear = previousMonthDate.getFullYear();
-  const previousMonth = previousMonthDate.getMonth();
-  const previousMonthLastDay = new Date(
-    previousMonthYear,
-    previousMonth + 1,
-    0,
-  ).getDate();
+  return getCycleStartInMonth(year, month - 1, cycleDay);
+}
 
-  return new Date(
-    previousMonthYear,
-    previousMonth,
-    Math.min(cycleDay, previousMonthLastDay),
+export function getCurrentCycleEndDate(
+  billingCycleStartDate: string,
+  referenceDate = new Date(),
+): Date {
+  const cycleStart = getCurrentCycleStartDate(
+    billingCycleStartDate,
+    referenceDate,
+  );
+  const cycleDay = getBillingCycleDay(billingCycleStartDate);
+  return getCycleStartInMonth(
+    cycleStart.getFullYear(),
+    cycleStart.getMonth() + 1,
+    cycleDay,
   );
 }
 
@@ -51,24 +61,12 @@ export function getCurrentCycleLengthDays(
     billingCycleStartDate,
     referenceDate,
   );
-  const cycleDay = getBillingCycleDay(billingCycleStartDate);
-  const nextMonthDate = new Date(
-    referenceDate.getFullYear(),
-    referenceDate.getMonth() + 1,
-    1,
+  const cycleEnd = getCurrentCycleEndDate(
+    billingCycleStartDate,
+    referenceDate,
   );
-  const nextMonthLastDay = new Date(
-    nextMonthDate.getFullYear(),
-    nextMonthDate.getMonth() + 1,
-    0,
-  ).getDate();
-  const nextCycleStart = new Date(
-    nextMonthDate.getFullYear(),
-    nextMonthDate.getMonth(),
-    Math.min(cycleDay, nextMonthLastDay),
-  );
-  const diff = nextCycleStart.getTime() - cycleStart.getTime();
-  return Math.max(1, Math.round(diff / (1000 * 60 * 60 * 24)));
+  const diff = cycleEnd.getTime() - cycleStart.getTime();
+  return Math.max(1, Math.round(diff / DAY_MS));
 }
 
 /**
@@ -77,16 +75,22 @@ export function getCurrentCycleLengthDays(
 export function getReadingsInCycle(
   readings: Reading[],
   meter: Meter,
+  referenceDate = new Date(),
 ): Reading[] {
   const cycleStart = getCurrentCycleStartDate(
     meter.billingCycleStartDate,
+    referenceDate,
+  ).getTime();
+  const cycleEnd = getCurrentCycleEndDate(
+    meter.billingCycleStartDate,
+    referenceDate,
   ).getTime();
   return readings
-    .filter(
-      (r) =>
-        r.meterId === meter.id &&
-        new Date(r.recordedAt).getTime() >= cycleStart,
-    )
+    .filter((r) => {
+      if (r.meterId !== meter.id) return false;
+      const time = new Date(r.recordedAt).getTime();
+      return time >= cycleStart && time < cycleEnd;
+    })
     .sort(
       (a, b) =>
         new Date(a.recordedAt).getTime() - new Date(b.recordedAt).getTime(),
@@ -116,13 +120,41 @@ export function getRemainingUnits(consumed: number, safeLimit: number): number {
 }
 
 /**
- * Days elapsed since the billing cycle start date.
+ * Days elapsed since the billing cycle start date (cycle start day = day 1).
  */
-export function getDaysSinceCycleStart(billingCycleStartDate: string): number {
-  const start = getCurrentCycleStartDate(billingCycleStartDate).getTime();
-  const now = Date.now();
-  const diff = now - start;
-  return Math.max(1, Math.floor(diff / (1000 * 60 * 60 * 24)));
+export function getDaysSinceCycleStart(
+  billingCycleStartDate: string,
+  referenceDate = new Date(),
+): number {
+  const start = getCurrentCycleStartDate(
+    billingCycleStartDate,
+    referenceDate,
+  );
+  const today = new Date(
+    referenceDate.getFullYear(),
+    referenceDate.getMonth(),
+    referenceDate.getDate(),
+  );
+  const diffDays = Math.round((today.getTime() - start.getTime()) / DAY_MS);
+  return Math.max(1, diffDays + 1);
+}
+
+/**
+ * Days left in the current billing cycle after today.
+ */
+export function getDaysRemainingInCycle(
+  billingCycleStartDate: string,
+  referenceDate = new Date(),
+): number {
+  const cycleLength = getCurrentCycleLengthDays(
+    billingCycleStartDate,
+    referenceDate,
+  );
+  const daysPassed = getDaysSinceCycleStart(
+    billingCycleStartDate,
+    referenceDate,
+  );
+  return Math.max(0, cycleLength - daysPassed);
 }
 
 /**

@@ -26,7 +26,6 @@ export default function BillsScreen() {
   const router = useRouter();
   const token = useAuthStore((s) => s.token);
   const user = useAuthStore((s) => s.user);
-  const logout = useAuthStore((s) => s.logout);
   const bills = useBills();
   const prediction = usePrediction();
   const reloadBills = bills.reload;
@@ -40,11 +39,6 @@ export default function BillsScreen() {
       reloadPrediction();
     }, [reloadBills, reloadPrediction]),
   );
-
-  async function handleSignOut() {
-    await logout();
-    router.replace("/(auth)/login");
-  }
 
   async function handleDelete(bill: Bill) {
     if (!token) return;
@@ -177,20 +171,6 @@ export default function BillsScreen() {
         {actionError ? <Text style={styles.actionError}>{actionError}</Text> : null}
         {bills.error ? <Text style={styles.error}>{bills.error}</Text> : null}
       </Card>
-
-      <Button
-        label="Account"
-        variant="secondary"
-        onPress={() => router.push("/account")}
-        fullWidth
-        style={styles.accountButton}
-      />
-      <Button
-        label="Sign Out"
-        variant="ghost"
-        onPress={handleSignOut}
-        style={styles.signOut}
-      />
     </ScrollView>
   );
 }
@@ -263,12 +243,6 @@ const styles = StyleSheet.create({
   error: {
     color: Colors.warning,
     fontSize: FontSize.caption,
-    marginTop: Spacing.sm,
-  },
-  accountButton: {
-    marginTop: Spacing.md,
-  },
-  signOut: {
     marginTop: Spacing.sm,
   },
 });

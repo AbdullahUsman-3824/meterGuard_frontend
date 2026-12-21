@@ -17,6 +17,7 @@ import {
     getConsumedUnits,
     getCurrentCycleLengthDays,
     getDailyAverage,
+    getDaysRemainingInCycle,
     getDaysSinceCycleStart,
     getProgressPercent,
     getProgressStatus,
@@ -60,7 +61,10 @@ export default function DashboardScreen() {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        <DashboardHeader todayLabel={todayLabel} />
+        <DashboardHeader
+          todayLabel={todayLabel}
+          onPressAccount={() => router.push("/account")}
+        />
 
         <EmptyState
           icon={<Ionicons name="flash" size={48} color={Colors.primary} />}
@@ -82,12 +86,7 @@ export default function DashboardScreen() {
   const status = getProgressStatus(percent);
   const recentReadings = cycleReadings.slice(-3).reverse();
 
-  const monthEnd = new Date(
-    new Date().getFullYear(),
-    new Date().getMonth() + 1,
-    0,
-  ).getDate();
-  const daysRemaining = Math.max(0, monthEnd - new Date().getDate());
+  const daysRemaining = getDaysRemainingInCycle(meter.billingCycleStartDate);
   const projectedUsage = consumed + dailyAvg * daysRemaining;
   const allowedDailyAverage =
     daysRemaining > 0
@@ -96,8 +95,8 @@ export default function DashboardScreen() {
   const reductionPerDay = Math.max(0, dailyAvg - allowedDailyAverage);
   const onTrackText =
     projectedUsage <= 0
-      ? "On track — nothing projected by month end"
-      : `On track — ${Math.round(projectedUsage)} units projected by month end`;
+      ? "On track — nothing projected by cycle end"
+      : `On track — ${Math.round(projectedUsage)} units projected by cycle end`;
   const onTrackColor =
     status === "safe"
       ? Colors.success
@@ -115,7 +114,10 @@ export default function DashboardScreen() {
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
     >
-      <DashboardHeader todayLabel={todayLabel} />
+      <DashboardHeader
+        todayLabel={todayLabel}
+        onPressAccount={() => router.push("/account")}
+      />
 
       <ActiveMeterSwitcher
         meters={meters}

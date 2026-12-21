@@ -2,13 +2,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { StyleSheet, Text, View } from "react-native";
 import { Circle, Svg } from "react-native-svg";
 import { Colors, FontSize, FontWeight, Radius, Spacing } from "../../theme";
+import { formatNumber } from "../../utils/format";
 import { Card } from "../ui/Card";
-
-const statusColors: any = {
-  safe: "#16A34A",
-  warning: "#D97706",
-  danger: "#DC2626",
-};
 
 export default function UsageHero({
   percent,
@@ -17,6 +12,25 @@ export default function UsageHero({
   onTrackText,
   onTrackColor,
 }: any) {
+  const statusColor =
+    status === "safe"
+      ? Colors.success
+      : status === "warning"
+        ? Colors.warning
+        : Colors.danger;
+  const statusLabel =
+    status === "safe"
+      ? "Safe"
+      : status === "warning"
+        ? "Approaching"
+        : "Danger";
+  const statusIcon =
+    status === "safe"
+      ? "checkmark-circle"
+      : status === "warning"
+        ? "warning"
+        : "alert-circle";
+
   const size = 180;
   const strokeWidth = 12;
   const radius = (size - strokeWidth) / 2;
@@ -28,36 +42,10 @@ export default function UsageHero({
     <Card style={styles.heroCard}>
       <View style={styles.cardHeader}>
         <Text style={styles.cardLabel}>Usage Summary</Text>
-        <View
-          style={[
-            styles.safeChip,
-            {
-              backgroundColor:
-                status === "safe"
-                  ? "#166534"
-                  : status === "warning"
-                    ? "#7C4A03"
-                    : "#7F1D1D",
-            },
-          ]}
-        >
-          <Ionicons
-            name={
-              status === "safe"
-                ? "checkmark-circle"
-                : status === "warning"
-                  ? "warning"
-                  : "alert-circle"
-            }
-            size={16}
-            color={"#fff"}
-          />
-          <Text style={styles.safeChipText}>
-            {status === "safe"
-              ? "Safe"
-              : status === "warning"
-                ? "Approaching"
-                : "Danger"}
+        <View style={[styles.safeChip, { borderColor: statusColor }]}>
+          <Ionicons name={statusIcon} size={16} color={statusColor} />
+          <Text style={[styles.safeChipText, { color: statusColor }]}>
+            {statusLabel}
           </Text>
         </View>
       </View>
@@ -68,7 +56,7 @@ export default function UsageHero({
               cx={size / 2}
               cy={size / 2}
               r={radius}
-              stroke="#2e2e2e"
+              stroke={Colors.border}
               strokeWidth={strokeWidth}
               fill="none"
             />
@@ -76,7 +64,7 @@ export default function UsageHero({
               cx={size / 2}
               cy={size / 2}
               r={radius}
-              stroke={statusColors[status]}
+              stroke={statusColor}
               strokeWidth={strokeWidth}
               strokeLinecap="round"
               fill="none"
@@ -87,7 +75,7 @@ export default function UsageHero({
             />
           </Svg>
           <View style={styles.donutCenter}>
-            <Text style={styles.donutValue}>{value}</Text>
+            <Text style={styles.donutValue}>{formatNumber(value)}</Text>
             <Text style={styles.donutLabel}>Units consumed</Text>
           </View>
         </View>
@@ -149,13 +137,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
     paddingHorizontal: Spacing.sm,
-    paddingVertical: 8,
+    paddingVertical: 6,
     borderRadius: Radius.xl,
+    borderWidth: 1,
+    backgroundColor: Colors.surfaceSecondary,
   },
   safeChipText: {
     fontSize: FontSize.caption,
     fontWeight: FontWeight.semiBold,
-    color: "#fff",
   },
   onTrackText: {
     fontSize: FontSize.body,

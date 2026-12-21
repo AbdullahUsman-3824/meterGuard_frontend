@@ -132,10 +132,14 @@ out clears the saved copy on the phone so another account never sees it.
 
 ## Account settings
 
-Bills tab → **Account** has three cards:
+Tap the account icon in the top-right header (shown on every tab and on the
+Dashboard) to open **Account**, which has four cards:
 
 - **Profile** — change your full name or household size (1–50) and tap
-  **Save Profile**. Household size helps the forecast model.
+  **Save Profile**. Household size is the number of people living in your home;
+  the forecast model uses it to estimate your usage.
+- **Session** — tap **Sign Out** to sign out of MeterGuard on this device.
+  Your data stays on your account and is there when you log back in.
 - **Change password** — enter your current password, the new password twice,
   and tap **Change Password**. You stay signed in on this device; other
   devices are signed out.
@@ -148,8 +152,9 @@ blocked by the server (it tells you how many minutes to wait).
 
 ## Signing out
 
-Bills tab → **Sign Out**. Your data stays on the server and is there when you
-log back in. If your login expires, the app returns you to the login screen.
+Tap the account icon in the top-right header (on any tab) → **Sign Out**. Your
+data stays on the server and is there when you log back in. If your login
+expires, the app returns you to the login screen.
 
 ## Error messages you may see
 

@@ -1,5 +1,6 @@
 import { StyleSheet, Text, View } from "react-native";
 import { Colors, FontSize, FontWeight, Spacing } from "../../theme";
+import { formatNumber } from "../../utils/format";
 import { Card } from "../ui/Card";
 
 export default function ReadingHistory({ recentReadings }: any) {
@@ -22,7 +23,9 @@ export default function ReadingHistory({ recentReadings }: any) {
                   month: "short",
                 })}
               </Text>
-              <Text style={styles.historyValue}>{reading.reading}</Text>
+              <Text style={styles.historyValue}>
+                {formatNumber(reading.reading)}
+              </Text>
             </View>
           ))}
         </View>

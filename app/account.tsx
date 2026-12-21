@@ -17,6 +17,10 @@ import { ApiError, api } from "../src/services/api";
 import { useAuthStore } from "../src/store/useAuthStore";
 import { Colors, FontSize, FontWeight, Spacing } from "../src/theme";
 import { confirm } from "../src/utils/confirm";
+import {
+  HOUSEHOLD_SIZE_HINT,
+  sanitizeHouseholdSizeInput,
+} from "../src/utils/meterForm";
 
 const profileSchema = z.object({
   name: z
@@ -66,6 +70,7 @@ export default function AccountScreen() {
         keyboardShouldPersistTaps="handled"
       >
         <ProfileCard />
+        <SignOutCard />
         <ChangePasswordCard />
         <DeleteAccountCard />
       </ScrollView>
@@ -142,17 +147,16 @@ function ProfileCard() {
           <Input
             label="Household Size"
             value={value}
-            onChangeText={onChange}
+            onChangeText={(text) => onChange(sanitizeHouseholdSizeInput(text))}
             onBlur={onBlur}
             error={errors.householdSize?.message}
+            hint={HOUSEHOLD_SIZE_HINT}
             placeholder="e.g. 4"
             keyboardType="number-pad"
+            maxLength={2}
           />
         )}
       />
-      <Text style={styles.hint}>
-        Household size helps the forecast model estimate your usage.
-      </Text>
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
       {saved ? <Text style={styles.success}>Profile saved.</Text> : null}
@@ -161,6 +165,38 @@ function ProfileCard() {
         label="Save Profile"
         onPress={handleSubmit(onSubmit)}
         loading={saving}
+        fullWidth
+      />
+    </Card>
+  );
+}
+
+function SignOutCard() {
+  const router = useRouter();
+  const logout = useAuthStore((s) => s.logout);
+  const [loading, setLoading] = useState(false);
+
+  async function handleSignOut() {
+    setLoading(true);
+    try {
+      await logout();
+      router.replace("/(auth)/login");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <Card title="SESSION" style={styles.card}>
+      <Text style={styles.sessionText}>
+        Sign out of MeterGuard on this device. Your saved data stays on your
+        account.
+      </Text>
+      <Button
+        label="Sign Out"
+        variant="secondary"
+        onPress={handleSignOut}
+        loading={loading}
         fullWidth
       />
     </Card>
@@ -401,6 +437,12 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     marginTop: -Spacing.sm,
     marginBottom: Spacing.lg,
+  },
+  sessionText: {
+    fontSize: FontSize.body,
+    color: Colors.textSecondary,
+    lineHeight: 20,
+    marginBottom: Spacing.md,
   },
   warning: {
     fontSize: FontSize.body,

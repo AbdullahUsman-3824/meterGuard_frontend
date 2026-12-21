@@ -33,5 +33,12 @@ export function toDateInputValue(value: string | Date): string {
 
 /** Local YYYY-MM-DD from the date input -> ISO timestamp for the API. */
 export function toRecordedAt(value: string): string {
-  return new Date(value).toISOString();
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return new Date(value).toISOString();
+  // Build the date in local time so the calendar day does not shift.
+  return new Date(
+    Number(match[1]),
+    Number(match[2]) - 1,
+    Number(match[3]),
+  ).toISOString();
 }

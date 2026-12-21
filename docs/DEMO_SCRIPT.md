@@ -27,8 +27,8 @@ Actions workflow.
    predicted units, difference, bills, backfilled note).
 8. Quick extras if time allows: **Bills tab → Bill Calculator** (250 units →
    slab breakdown, nothing saved); **View reading history → pencil icon** to
-   fix a reading; **Bills tab → Account** to show profile edit / change
-   password / delete account.
+   fix a reading; **header account icon → Account** to show profile edit /
+   sign out / change password / delete account.
 9. Optional: enable airplane mode and reopen a tab to show the offline snapshot.
 
 ## 2. Backend API (1 min) — Backend
@@ -69,7 +69,7 @@ Actions workflow.
 
 ## 5. QA & close (30s) — QA & Documentation
 
-- Point to `docs/TEST_PLAN.md` in MeterGuard: 45 pytest (backend repo) + 57 Jest
+- Point to `docs/TEST_PLAN.md` in MeterGuard: 45 pytest (backend repo) + 66 Jest
   tests and the manual test matrix; mention CI runs the automated suites on
   every PR in each repo.
 - Close with scope/limits: synthetic training data, example tariff, alerts are
