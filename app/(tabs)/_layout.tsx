@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Tabs, useRouter } from "expo-router";
 import { TouchableOpacity } from "react-native";
+import { GlassBackground } from "../../src/components/ui/GlassBackground";
 import { useThemeColors } from "../../src/theme";
 
 export default function TabLayout() {
@@ -10,7 +11,10 @@ export default function TabLayout() {
   return (
     <Tabs
       screenOptions={{
-        headerStyle: { backgroundColor: colors.surface },
+        // Glass header and tab bar float over the scrolling content. Each tab
+        // screen pads its content with useFloatingBars() to stay clear of them.
+        headerTransparent: true,
+        headerBackground: () => <GlassBackground />,
         headerTintColor: colors.textPrimary,
         headerShadowVisible: false,
         headerRight: () => (
@@ -28,8 +32,10 @@ export default function TabLayout() {
             />
           </TouchableOpacity>
         ),
+        tabBarBackground: () => <GlassBackground />,
         tabBarStyle: {
-          backgroundColor: colors.surface,
+          position: "absolute",
+          backgroundColor: "transparent",
           borderTopColor: colors.border,
           borderTopWidth: 1,
         },

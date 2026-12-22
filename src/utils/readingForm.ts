@@ -1,10 +1,21 @@
 import { z } from "zod";
 
+/** Server error codes about the reading value: shown under the reading field. */
 export const READING_FIELD_ERRORS = [
   "reading_decreased",
   "reading_exceeds_later",
-  "reading_in_future",
 ];
+
+/** Server error codes about the date: shown under the date field. */
+export const READING_DATE_ERRORS = ["reading_in_future"];
+
+export const FUTURE_DATE_MESSAGE = "The reading date cannot be in the future";
+
+/** True when a YYYY-MM-DD date is after today (local time). */
+export function isFutureDate(value: string): boolean {
+  // Both sides are YYYY-MM-DD, so comparing the strings compares the dates.
+  return value > toDateInputValue(new Date());
+}
 
 export const readingFormSchema = z.object({
   reading: z
@@ -17,7 +28,8 @@ export const readingFormSchema = z.object({
   recordedAt: z
     .string()
     .min(1, "Date is required")
-    .refine((v) => !isNaN(Date.parse(v)), "Enter a valid date (YYYY-MM-DD)"),
+    .refine((v) => !isNaN(Date.parse(v)), "Enter a valid date (YYYY-MM-DD)")
+    .refine((v) => !isFutureDate(v), FUTURE_DATE_MESSAGE),
 });
 
 export type ReadingFormValues = z.infer<typeof readingFormSchema>;

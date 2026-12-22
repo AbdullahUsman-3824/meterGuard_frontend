@@ -2,12 +2,11 @@ import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import {
-  ActivityIndicator,
   FlatList,
+  Pressable,
   RefreshControl,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from "react-native";
 import { Button } from "../../src/components/ui/Button";
@@ -21,13 +20,16 @@ import { Colors, FontSize, FontWeight, Spacing } from "../../src/theme";
 import { Meter } from "../../src/types";
 import {
   getConsumedUnits,
+  getLatestReading,
   getProgressPercent,
   getProgressStatus,
 } from "../../src/utils/calculations";
 import { confirm } from "../../src/utils/confirm";
 import { formatNumber } from "../../src/utils/format";
+import { useFloatingBars } from "../../src/hooks/useFloatingBars";
 
 export default function MetersScreen() {
+  const { headerHeight, tabBarHeight } = useFloatingBars();
   const router = useRouter();
   const token = useAuthStore((s) => s.token);
   const {
@@ -37,8 +39,11 @@ export default function MetersScreen() {
     syncError,
     refresh,
     deleteMeter,
+    selectedMeterId,
     setSelectedMeter,
   } = useAppStore();
+  // The dashboard shows the first meter when none has been picked yet.
+  const activeMeterId = selectedMeterId ?? meters[0]?.id ?? null;
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -79,61 +84,83 @@ export default function MetersScreen() {
     const consumed = getConsumedUnits(readings, item);
     const percent = getProgressPercent(consumed, item.safeLimit);
     const status = getProgressStatus(percent);
-    const busy = deletingId === item.id;
+    const latest = getLatestReading(readings, item.id);
+    const isActive = item.id === activeMeterId;
 
     return (
       <Card style={styles.meterCard}>
-        <TouchableOpacity
+        {/* Tapping the summary shows this meter on the dashboard. The row of
+            actions below sits outside it, so buttons are never nested. */}
+        <Pressable
           onPress={() => handleSelectMeter(item.id)}
-          activeOpacity={0.8}
-          style={styles.meterMain}
+          accessibilityRole="button"
+          accessibilityLabel={`Show ${item.name} on the dashboard`}
+          style={({ pressed }) => pressed && styles.pressed}
         >
-          <View style={styles.meterInfo}>
-            <Text style={styles.meterName}>{item.name}</Text>
-            {item.meterNumber ? (
-              <Text style={styles.meterNum}>#{item.meterNumber}</Text>
+          <View style={styles.titleRow}>
+            <Text style={styles.meterName} numberOfLines={1}>
+              {item.name}
+            </Text>
+            {isActive ? (
+              <View style={styles.activeChip}>
+                <Ionicons name="checkmark" size={12} color={Colors.primary} />
+                <Text style={styles.activeChipText}>On dashboard</Text>
+              </View>
             ) : null}
-            <Text style={styles.meterMeta}>
-              {formatNumber(consumed)} / {formatNumber(item.safeLimit)} units
+          </View>
+          <Text style={styles.meterMeta}>
+            {item.meterNumber ? `Meter ${item.meterNumber} · ` : ""}
+            Cycle starts on day {item.billingCycleStartDate}
+          </Text>
+
+          <View style={styles.usageRow}>
+            <Text style={styles.usageValue}>
+              {formatNumber(consumed)}
+              <Text style={styles.usageLimit}>
+                {" "}
+                / {formatNumber(item.safeLimit)} units this cycle
+              </Text>
             </Text>
           </View>
-          <View style={styles.meterActions}>
-            <TouchableOpacity
+          <ProgressBar percent={percent} status={status} />
+
+          <Text style={styles.lastReading}>
+            {latest
+              ? `Last reading ${formatNumber(latest.reading)} on ${new Date(
+                  latest.recordedAt,
+                ).toLocaleDateString("en-PK", {
+                  day: "numeric",
+                  month: "short",
+                })}`
+              : "No readings yet"}
+          </Text>
+        </Pressable>
+
+        <View style={styles.actionsDivider}>
+          <View style={styles.actions}>
+            <Button
+              label="Readings"
+              variant="ghost"
+              onPress={() => router.push(`../meters/${item.id}/readings`)}
+              style={styles.action}
+            />
+            <Button
+              label="Edit"
+              variant="ghostNeutral"
               onPress={() => router.push(`../meters/${item.id}/edit`)}
               disabled={deletingId !== null}
-              style={styles.actionBtn}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <Ionicons
-                name="pencil-outline"
-                size={18}
-                color={Colors.textSecondary}
-              />
-            </TouchableOpacity>
-            <TouchableOpacity
+              style={styles.action}
+            />
+            <Button
+              label="Delete"
+              variant="ghostDanger"
               onPress={() => handleDelete(item)}
-              disabled={deletingId !== null}
-              style={styles.actionBtn}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              {busy ? (
-                <ActivityIndicator size="small" color={Colors.danger} />
-              ) : (
-                <Ionicons name="trash-outline" size={18} color={Colors.danger} />
-              )}
-            </TouchableOpacity>
+              loading={deletingId === item.id}
+              disabled={deletingId !== null && deletingId !== item.id}
+              style={styles.deleteAction}
+            />
           </View>
-        </TouchableOpacity>
-        <View style={styles.progressSection}>
-          <ProgressBar percent={percent} status={status} />
         </View>
-        <TouchableOpacity
-          onPress={() => router.push(`../meters/${item.id}/readings`)}
-          style={styles.readingsLink}
-        >
-          <Text style={styles.readingsLinkText}>View reading history</Text>
-          <Ionicons name="chevron-forward" size={14} color={Colors.primary} />
-        </TouchableOpacity>
       </Card>
     );
   };
@@ -144,10 +171,17 @@ export default function MetersScreen() {
         data={meters}
         keyExtractor={(item) => item.id}
         renderItem={renderMeter}
-        contentContainerStyle={styles.list}
+        contentContainerStyle={[
+          styles.list,
+          {
+            paddingTop: headerHeight + Spacing.lg,
+            paddingBottom: tabBarHeight + 80,
+          },
+        ]}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
+            progressViewOffset={headerHeight}
             refreshing={syncing}
             onRefresh={() => {
               if (token) refresh(token);
@@ -158,21 +192,31 @@ export default function MetersScreen() {
         ListHeaderComponent={
           actionError || syncError ? (
             <View style={styles.notes}>
-              {actionError ? <Text style={styles.actionError}>{actionError}</Text> : null}
-              {syncError ? <Text style={styles.syncNote}>{syncError}</Text> : null}
+              {actionError ? (
+                <Text style={styles.actionError}>{actionError}</Text>
+              ) : null}
+              {syncError ? (
+                <Text style={styles.syncNote}>{syncError}</Text>
+              ) : null}
             </View>
-          ) : null
+          ) : undefined
         }
         ListEmptyComponent={
           <EmptyState
-            icon={<Ionicons name="flash" size={48} color={Colors.primary} />}
-            title="No meters added"
+            icon={
+              <Ionicons
+                name="speedometer-outline"
+                size={40}
+                color={Colors.primary}
+              />
+            }
+            title="No meters yet"
             message="Add an electricity meter to start tracking your consumption."
           />
         }
         ListFooterComponent={<View style={{ height: Spacing.xxl }} />}
       />
-      <View style={styles.fab}>
+      <View style={[styles.fab, { bottom: tabBarHeight + Spacing.lg }]}>
         <Button
           label="+ Add Meter"
           onPress={() => router.push("../meters/add")}
@@ -206,51 +250,76 @@ const styles = StyleSheet.create({
   },
   meterCard: {
     marginBottom: Spacing.md,
+    paddingBottom: Spacing.xs,
   },
-  meterMain: {
+  pressed: {
+    opacity: 0.75,
+  },
+  titleRow: {
     flexDirection: "row",
+    alignItems: "center",
     justifyContent: "space-between",
-    alignItems: "flex-start",
-    marginBottom: Spacing.md,
-  },
-  meterInfo: {
-    flex: 1,
+    gap: Spacing.sm,
   },
   meterName: {
+    flexShrink: 1,
     fontSize: FontSize.cardTitle,
     fontWeight: FontWeight.semiBold,
     color: Colors.textPrimary,
   },
-  meterNum: {
+  activeChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2,
+  },
+  activeChipText: {
+    fontSize: FontSize.caption,
+    fontWeight: FontWeight.semiBold,
+    color: Colors.primary,
+  },
+  meterMeta: {
     fontSize: FontSize.caption,
     color: Colors.textSecondary,
     marginTop: 2,
   },
-  meterMeta: {
+  usageRow: {
+    marginTop: Spacing.md,
+    marginBottom: Spacing.sm,
+  },
+  usageValue: {
+    fontSize: FontSize.sectionHeading,
+    fontWeight: FontWeight.semiBold,
+    color: Colors.textPrimary,
+    fontVariant: ["tabular-nums"],
+  },
+  usageLimit: {
+    fontSize: FontSize.body,
+    fontWeight: FontWeight.regular,
+    color: Colors.textSecondary,
+  },
+  lastReading: {
     fontSize: FontSize.body,
     color: Colors.textSecondary,
     marginTop: Spacing.sm,
   },
-  meterActions: {
+  // Text-only actions; the negative margins line the labels up with the
+  // card's text while keeping each button's 48px tap height.
+  actionsDivider: {
+    marginTop: Spacing.sm,
+    paddingTop: Spacing.xs,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+  },
+  actions: {
     flexDirection: "row",
-    gap: Spacing.md,
-    marginLeft: Spacing.md,
+    marginHorizontal: -Spacing.sm,
   },
-  actionBtn: {
-    padding: Spacing.xs,
+  action: {
+    paddingHorizontal: Spacing.sm,
   },
-  progressSection: {
-    marginBottom: Spacing.sm,
-  },
-  readingsLink: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.xs,
-    marginTop: Spacing.xs,
-  },
-  readingsLinkText: {
-    fontSize: FontSize.caption,
-    color: Colors.primary,
+  deleteAction: {
+    paddingHorizontal: Spacing.sm,
+    marginLeft: "auto",
   },
   fab: {
     position: "absolute",

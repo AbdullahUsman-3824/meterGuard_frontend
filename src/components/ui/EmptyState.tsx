@@ -1,15 +1,26 @@
 import React from "react";
 import { StyleSheet, Text, View, ViewStyle } from "react-native";
 import { Colors, FontSize, FontWeight, Spacing } from "../../theme";
+import { Button } from "./Button";
 
 type Props = {
   icon?: React.ReactNode;
   title: string;
   message: string;
   style?: ViewStyle;
+  /** Optional call-to-action shown under the message. */
+  actionLabel?: string;
+  onAction?: () => void;
 };
 
-export function EmptyState({ icon = "📭", title, message, style }: Props) {
+export function EmptyState({
+  icon = "📭",
+  title,
+  message,
+  style,
+  actionLabel,
+  onAction,
+}: Props) {
   const renderIcon = () => {
     if (typeof icon === "string") {
       return <Text style={styles.icon}>{icon}</Text>;
@@ -22,6 +33,14 @@ export function EmptyState({ icon = "📭", title, message, style }: Props) {
       {renderIcon()}
       <Text style={styles.title}>{title}</Text>
       <Text style={styles.message}>{message}</Text>
+      {actionLabel && onAction ? (
+        <Button
+          label={actionLabel}
+          onPress={onAction}
+          fullWidth
+          style={styles.action}
+        />
+      ) : null}
     </View>
   );
 }
@@ -54,5 +73,8 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     textAlign: "center",
     lineHeight: 21,
+  },
+  action: {
+    marginTop: Spacing.xl,
   },
 });

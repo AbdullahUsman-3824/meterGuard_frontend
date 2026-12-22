@@ -70,8 +70,9 @@ export default function UsageHero({
               fill="none"
               strokeDasharray={`${circumference} ${circumference}`}
               strokeDashoffset={dashOffset}
-              rotation="180"
-              origin={`${size / 2}, ${size / 2}`}
+              // Rotate around the centre with an SVG transform string; the
+              // rotation/origin props emit an invalid `transform-origin` attr on web.
+              transform={`rotate(180 ${size / 2} ${size / 2})`}
             />
           </Svg>
           <View style={styles.donutCenter}>

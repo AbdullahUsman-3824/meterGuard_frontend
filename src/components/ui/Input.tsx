@@ -7,6 +7,7 @@ import {
   TextInputProps,
   ViewStyle,
 } from 'react-native';
+import type { ReactNode } from 'react';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '../../theme';
 
 type Props = TextInputProps & {
@@ -14,18 +15,35 @@ type Props = TextInputProps & {
   error?: string;
   hint?: string;
   containerStyle?: ViewStyle;
+  trailingElement?: ReactNode;
 };
 
-export function Input({ label, error, hint, containerStyle, ...inputProps }: Props) {
+export function Input({
+  label,
+  error,
+  hint,
+  containerStyle,
+  trailingElement,
+  ...inputProps
+}: Props) {
   return (
     <View style={[styles.container, containerStyle]}>
       <Text style={styles.label}>{label}</Text>
-      <TextInput
-        style={[styles.input, error ? styles.inputError : null]}
-        placeholderTextColor={Colors.textSecondary}
-        selectionColor={Colors.primary}
-        {...inputProps}
-      />
+      <View style={styles.inputRow}>
+        <TextInput
+          style={[
+            styles.input,
+            trailingElement ? styles.inputWithTrailing : null,
+            error ? styles.inputError : null,
+          ]}
+          placeholderTextColor={Colors.textSecondary}
+          selectionColor={Colors.primary}
+          {...inputProps}
+        />
+        {trailingElement ? (
+          <View style={styles.trailingElement}>{trailingElement}</View>
+        ) : null}
+      </View>
       {error ? (
         <Text style={styles.error}>{error}</Text>
       ) : hint ? (
@@ -47,6 +65,9 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
+  inputRow: {
+    position: 'relative',
+  },
   input: {
     backgroundColor: Colors.surfaceSecondary,
     color: Colors.textPrimary,
@@ -58,6 +79,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.md,
     minHeight: 48,
+  },
+  inputWithTrailing: {
+    paddingRight: 48,
+  },
+  trailingElement: {
+    position: 'absolute',
+    right: 4,
+    top: 4,
+    bottom: 4,
+    justifyContent: 'center',
   },
   inputError: {
     borderColor: Colors.danger,

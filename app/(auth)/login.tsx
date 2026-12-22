@@ -1,4 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { Ionicons } from "@expo/vector-icons";
 import { Link, useRouter } from "expo-router";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
@@ -6,6 +7,7 @@ import {
   Image,
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -30,6 +32,7 @@ export default function LoginScreen() {
   const setSession = useAuthStore((s) => s.setSession);
   const [serverError, setServerError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [passwordVisible, setPasswordVisible] = useState(false);
 
   const {
     control,
@@ -107,7 +110,22 @@ export default function LoginScreen() {
               onBlur={onBlur}
               error={errors.password?.message}
               placeholder="Your password"
-              secureTextEntry
+              secureTextEntry={!passwordVisible}
+              trailingElement={
+                <Pressable
+                  onPress={() => setPasswordVisible((visible) => !visible)}
+                  accessibilityRole="button"
+                  accessibilityLabel={passwordVisible ? "Hide password" : "Show password"}
+                  hitSlop={8}
+                  style={styles.passwordToggle}
+                >
+                  <Ionicons
+                    name={passwordVisible ? "eye-off-outline" : "eye-outline"}
+                    size={22}
+                    color={Colors.textSecondary}
+                  />
+                </Pressable>
+              }
             />
           )}
         />
@@ -164,6 +182,12 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     marginBottom: Spacing.xl,
     lineHeight: 20,
+  },
+  passwordToggle: {
+    width: 40,
+    height: 40,
+    alignItems: "center",
+    justifyContent: "center",
   },
   error: {
     color: Colors.danger,

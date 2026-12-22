@@ -6,13 +6,15 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { Button } from "../../src/components/ui/Button";
 import { Card } from "../../src/components/ui/Card";
 import { EmptyState } from "../../src/components/ui/EmptyState";
+import { DateField } from "../../src/components/ui/DateField";
 import { Input } from "../../src/components/ui/Input";
 import { ApiError } from "../../src/services/api";
 import { useAppStore } from "../../src/store/useAppStore";
 import { useAuthStore } from "../../src/store/useAuthStore";
 import { Colors, FontSize, FontWeight, Spacing } from "../../src/theme";
-import { getReadingsInCycle } from "../../src/utils/calculations";
+import { getLatestReading } from "../../src/utils/calculations";
 import {
+  READING_DATE_ERRORS,
   READING_FIELD_ERRORS,
   readingFormSchema,
   ReadingFormValues,
@@ -54,8 +56,9 @@ export default function AddReadingScreen() {
     );
   }
 
-  const cycleReadings = getReadingsInCycle(readings, meter);
-  const lastReading = cycleReadings[cycleReadings.length - 1];
+  // The meter's newest reading from any billing cycle. A new reading must
+  // not be lower than it, even if it was taken before this cycle started.
+  const lastReading = getLatestReading(readings, meter.id);
 
   async function onSubmit(values: ReadingFormValues) {
     if (!token) return;
@@ -80,6 +83,11 @@ export default function AddReadingScreen() {
     } catch (err) {
       if (err instanceof ApiError && READING_FIELD_ERRORS.includes(err.code)) {
         setError("reading", { type: "server", message: err.message });
+      } else if (
+        err instanceof ApiError &&
+        READING_DATE_ERRORS.includes(err.code)
+      ) {
+        setError("recordedAt", { type: "server", message: err.message });
       } else {
         setServerError(
           err instanceof ApiError
@@ -137,11 +145,10 @@ export default function AddReadingScreen() {
         control={control}
         name="recordedAt"
         render={({ field: { onChange, value } }) => (
-          <Input
+          <DateField
             label="Date"
-            placeholder="YYYY-MM-DD"
             value={value}
-            onChangeText={onChange}
+            onChange={onChange}
             error={errors.recordedAt?.message}
           />
         )}

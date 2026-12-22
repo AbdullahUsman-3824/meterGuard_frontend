@@ -16,7 +16,7 @@ These files are the source of truth.
 
 - Follow DESIGN_SYSTEM.md strictly
 - Do not generate generic startup UI
-- Avoid glassmorphism
+- Avoid glassmorphism, except the floating tab bar and tab headers (see DESIGN_SYSTEM.md, Floating Bars)
 - Avoid random gradients
 - Avoid oversized spacing
 - Avoid excessive animations

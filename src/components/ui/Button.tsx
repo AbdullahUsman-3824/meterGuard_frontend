@@ -1,13 +1,25 @@
+import { useState } from "react";
 import {
   ActivityIndicator,
+  NativeSyntheticEvent,
+  Platform,
+  Pressable,
   StyleSheet,
   Text,
-  TouchableOpacity,
   ViewStyle,
 } from "react-native";
 import { Colors, FontSize, FontWeight, Radius, Spacing } from "../../theme";
 
-type ButtonVariant = "primary" | "secondary" | "danger" | "ghost" | "light";
+// ghost, ghostNeutral and ghostDanger are text-only buttons for small row
+// actions (green, plain and red text); they keep the 48px tap height.
+type ButtonVariant =
+  | "primary"
+  | "secondary"
+  | "danger"
+  | "ghost"
+  | "ghostNeutral"
+  | "ghostDanger"
+  | "light";
 
 type Props = {
   label: string;
@@ -19,6 +31,18 @@ type Props = {
   fullWidth?: boolean;
 };
 
+/**
+ * True when focus came from the keyboard, so mouse clicks and taps don't
+ * leave a focus ring behind. On web this asks the browser's :focus-visible
+ * check. On phones, buttons only take focus from a keyboard or remote, so
+ * any focus counts.
+ */
+function isKeyboardFocus(event: NativeSyntheticEvent<unknown>): boolean {
+  if (Platform.OS !== "web") return true;
+  const target = (event.nativeEvent as { target?: Element }).target;
+  return target?.matches?.(":focus-visible") ?? true;
+}
+
 export function Button({
   label,
   onPress,
@@ -29,17 +53,25 @@ export function Button({
   fullWidth = false,
 }: Props) {
   const isDisabled = disabled || loading;
+  // Tracked here so keyboard users can see which button has focus.
+  const [keyboardFocused, setKeyboardFocused] = useState(false);
 
   return (
-    <TouchableOpacity
+    <Pressable
       onPress={onPress}
       disabled={isDisabled}
-      activeOpacity={0.75}
-      style={[
+      onFocus={(event) => setKeyboardFocused(isKeyboardFocus(event))}
+      onBlur={() => setKeyboardFocused(false)}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: isDisabled, busy: loading }}
+      style={({ pressed }) => [
         styles.base,
         styles[variant],
         fullWidth && styles.fullWidth,
         isDisabled && styles.disabled,
+        pressed && styles.pressed,
+        keyboardFocused && styles.focused,
         style,
       ]}
     >
@@ -57,7 +89,7 @@ export function Button({
       ) : (
         <Text style={[styles.label, styles[`${variant}Label`]]}>{label}</Text>
       )}
-    </TouchableOpacity>
+    </Pressable>
   );
 }
 
@@ -76,6 +108,16 @@ const styles = StyleSheet.create({
   disabled: {
     opacity: 0.45,
   },
+  pressed: {
+    opacity: 0.75,
+  },
+  focused: {
+    // Offset ring so it stays visible on the solid primary fill.
+    outlineStyle: "solid",
+    outlineWidth: 2,
+    outlineOffset: 2,
+    outlineColor: Colors.primary,
+  },
 
   // Variants
   primary: {
@@ -90,6 +132,12 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.danger,
   },
   ghost: {
+    backgroundColor: "transparent",
+  },
+  ghostNeutral: {
+    backgroundColor: "transparent",
+  },
+  ghostDanger: {
     backgroundColor: "transparent",
   },
   light: {
@@ -112,6 +160,12 @@ const styles = StyleSheet.create({
   },
   ghostLabel: {
     color: Colors.primary,
+  },
+  ghostNeutralLabel: {
+    color: Colors.textPrimary,
+  },
+  ghostDangerLabel: {
+    color: Colors.danger,
   },
   lightLabel: {
     color: Colors.textPrimary,

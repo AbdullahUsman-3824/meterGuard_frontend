@@ -2,6 +2,17 @@ import { Meter, Reading } from "../types";
 
 const DAY_MS = 1000 * 60 * 60 * 24;
 
+/**
+ * Sort order for readings: oldest first. Readings from the form are all
+ * stored at local midnight, so two on the same day tie; a meter only counts
+ * up, so the higher reading is the later one.
+ */
+export function compareReadingsOldestFirst(a: Reading, b: Reading): number {
+  const byTime =
+    new Date(a.recordedAt).getTime() - new Date(b.recordedAt).getTime();
+  return byTime !== 0 ? byTime : a.reading - b.reading;
+}
+
 function getBillingCycleDay(billingCycleStartDate: string): number {
   const parsed = Number(billingCycleStartDate);
   if (!Number.isInteger(parsed)) {
@@ -91,25 +102,111 @@ export function getReadingsInCycle(
       const time = new Date(r.recordedAt).getTime();
       return time >= cycleStart && time < cycleEnd;
     })
-    .sort(
-      (a, b) =>
-        new Date(a.recordedAt).getTime() - new Date(b.recordedAt).getTime(),
-    );
+    .sort(compareReadingsOldestFirst);
 }
 
 /**
- * Units consumed since billing cycle start.
- * Requires at least 2 readings. Returns 0 if not enough data.
+ * The meter's most recent reading, from any billing cycle, or undefined
+ * when it has none.
  */
-export function getConsumedUnits(readings: Reading[], meter: Meter): number {
-  const cycleReadings = getReadingsInCycle(readings, meter);
-  if (cycleReadings.length < 2) {
-    // If only 1 reading in cycle, consumed = 0 (need a reference point)
-    return 0;
+export function getLatestReading(
+  readings: Reading[],
+  meterId: string,
+): Reading | undefined {
+  let latest: Reading | undefined;
+  for (const reading of readings) {
+    if (reading.meterId !== meterId) continue;
+    if (!latest || compareReadingsOldestFirst(reading, latest) > 0) {
+      latest = reading;
+    }
   }
-  const first = cycleReadings[0].reading;
-  const latest = cycleReadings[cycleReadings.length - 1].reading;
-  return Math.max(0, latest - first);
+  return latest;
+}
+
+/**
+ * Units used between `start` (inclusive) and `end` (exclusive), in ms.
+ *
+ * Usage = newest reading in the period minus the starting point. The
+ * starting point is the last reading taken before the period began
+ * (usually the bill reading), so usage that crosses the boundary is
+ * counted and one new reading is enough. With no earlier reading, the
+ * first reading inside the period is the starting point.
+ * Returns 0 while the period has no readings.
+ */
+function getUnitsUsedBetween(
+  readings: Reading[],
+  meterId: string,
+  start: number,
+  end: number,
+): number {
+  const meterReadings = readings
+    .filter((r) => r.meterId === meterId)
+    .sort(compareReadingsOldestFirst);
+  const timeOf = (r: Reading) => new Date(r.recordedAt).getTime();
+  const inPeriod = meterReadings.filter(
+    (r) => timeOf(r) >= start && timeOf(r) < end,
+  );
+  if (inPeriod.length === 0) return 0;
+
+  const before = meterReadings.filter((r) => timeOf(r) < start);
+  const startingPoint =
+    before.length > 0 ? before[before.length - 1] : inPeriod[0];
+  const latest = inPeriod[inPeriod.length - 1];
+  return Math.max(0, latest.reading - startingPoint.reading);
+}
+
+/** A reading plus the units used since the reading before it. */
+export type ReadingWithUsage = {
+  reading: Reading;
+  /** null for the meter's first reading. */
+  unitsSincePrevious: number | null;
+  /** The reading before this one, if any. */
+  previous: Reading | null;
+};
+
+/**
+ * A meter's readings, newest first, each with the units used since the
+ * reading before it.
+ */
+export function getReadingsWithUsage(
+  readings: Reading[],
+  meterId: string,
+): ReadingWithUsage[] {
+  const oldestFirst = readings
+    .filter((r) => r.meterId === meterId)
+    .sort(compareReadingsOldestFirst);
+  return oldestFirst
+    .map((reading, index) => {
+      const previous = index > 0 ? oldestFirst[index - 1] : null;
+      return {
+        reading,
+        previous,
+        unitsSincePrevious: previous
+          ? Math.max(0, reading.reading - previous.reading)
+          : null,
+      };
+    })
+    .reverse();
+}
+
+/**
+ * Units consumed in the current billing cycle, counted from the last
+ * reading before the cycle started (see getUnitsUsedBetween).
+ */
+export function getConsumedUnits(
+  readings: Reading[],
+  meter: Meter,
+  referenceDate = new Date(),
+): number {
+  const cycleStart = getCurrentCycleStartDate(
+    meter.billingCycleStartDate,
+    referenceDate,
+  ).getTime();
+  const cycleEnd = getCurrentCycleEndDate(
+    meter.billingCycleStartDate,
+    referenceDate,
+  ).getTime();
+  return getUnitsUsedBetween(readings, meter.id, cycleStart, cycleEnd);
 }
 
 /**
@@ -195,8 +292,9 @@ export function getMonthlyHistory(
   readings: Reading[],
   meter: Meter,
   months: number = 6,
+  referenceDate = new Date(),
 ): { label: string; units: number }[] {
-  const now = new Date();
+  const now = referenceDate;
   const result: { label: string; units: number }[] = [];
 
   for (let i = months - 1; i >= 0; i--) {
@@ -204,25 +302,14 @@ export function getMonthlyHistory(
     const year = date.getFullYear();
     const month = date.getMonth();
 
-    const monthReadings = readings
-      .filter((r) => {
-        if (r.meterId !== meter.id) return false;
-        const d = new Date(r.recordedAt);
-        return d.getFullYear() === year && d.getMonth() === month;
-      })
-      .sort(
-        (a, b) =>
-          new Date(a.recordedAt).getTime() - new Date(b.recordedAt).getTime(),
-      );
-
-    let units = 0;
-    if (monthReadings.length >= 2) {
-      units = Math.max(
-        0,
-        monthReadings[monthReadings.length - 1].reading -
-          monthReadings[0].reading,
-      );
-    }
+    // Same rule as the billing cycle: count from the last reading before
+    // the month started, so usage across the month boundary isn't lost.
+    const units = getUnitsUsedBetween(
+      readings,
+      meter.id,
+      new Date(year, month, 1).getTime(),
+      new Date(year, month + 1, 1).getTime(),
+    );
 
     result.push({
       label: date.toLocaleString("default", { month: "short" }),

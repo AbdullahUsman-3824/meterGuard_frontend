@@ -170,7 +170,7 @@ Reference them directly in prompts.
 # Example Prompt Pattern
 
 "Follow DESIGN_SYSTEM.md strictly.
-Do not use generic gradients, glassmorphism, oversized shadows, or random spacing.
+Do not use generic gradients, glassmorphism (except the floating bars in DESIGN_SYSTEM.md), oversized shadows, or random spacing.
 Use utility-first minimal design with dense information layout."
 
 ---

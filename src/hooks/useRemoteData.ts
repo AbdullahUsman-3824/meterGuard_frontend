@@ -8,6 +8,8 @@ export type RemoteState<T> = {
   loading: boolean;
   error: string | null;
   code: string | null;
+  /** Extra fields the server sent with the error, e.g. { required, available }. */
+  details: unknown;
   offline: boolean;
   reload: () => Promise<void>;
 };
@@ -25,6 +27,7 @@ export function useRemoteData<T>(
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [code, setCode] = useState<string | null>(null);
+  const [details, setDetails] = useState<unknown>(null);
   const [offline, setOffline] = useState(false);
   const mounted = useRef(true);
 
@@ -40,6 +43,7 @@ export function useRemoteData<T>(
     setLoading(true);
     setError(null);
     setCode(null);
+    setDetails(null);
     try {
       const result = await loader(token);
       if (!mounted.current) return;
@@ -63,6 +67,7 @@ export function useRemoteData<T>(
       } else if (err instanceof ApiError) {
         setError(err.message);
         setCode(err.code);
+        setDetails(err.details ?? null);
         setOffline(false);
       } else {
         setError("Something went wrong. Please try again.");
@@ -78,7 +83,7 @@ export function useRemoteData<T>(
     reload();
   }, [reload]);
 
-  return { data, loading, error, code, offline, reload };
+  return { data, loading, error, code, details, offline, reload };
 }
 
 export function usePrediction() {

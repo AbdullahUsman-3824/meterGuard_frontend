@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, Dimensions } from 'react-native';
-import { LineChart } from 'react-native-chart-kit';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '../../theme';
+import { PatchedLineChart } from './PatchedLineChart';
 
 type Props = {
   data: { label: string; units: number }[];
@@ -37,7 +37,7 @@ export function ConsumptionChart({ data }: Props) {
 
   return (
     <View style={styles.container}>
-      <LineChart
+      <PatchedLineChart
         data={chartData}
         width={screenWidth - Spacing.lg * 2 - Spacing.lg * 2}
         height={180}

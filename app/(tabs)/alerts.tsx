@@ -18,11 +18,13 @@ import { useAuthStore } from "../../src/store/useAuthStore";
 import { Colors, FontSize, FontWeight, Spacing } from "../../src/theme";
 import type { AnomalyHistoryItem } from "../../src/types";
 import { formatMonthLabel, formatNumber } from "../../src/utils/format";
+import { useFloatingBars } from "../../src/hooks/useFloatingBars";
 
 // Mirrors the backend default for settings.min_anomaly_months.
 const MIN_ANOMALY_MONTHS = 8;
 
 export default function AlertsScreen() {
+  const { headerHeight, tabBarHeight } = useFloatingBars();
   const token = useAuthStore((s) => s.token);
   const anomalies = useAnomalyHistory();
   const bills = useBills();
@@ -68,10 +70,17 @@ export default function AlertsScreen() {
   return (
     <ScrollView
       style={styles.screen}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[
+        styles.content,
+        {
+          paddingTop: headerHeight + Spacing.lg,
+          paddingBottom: tabBarHeight + Spacing.xxl,
+        },
+      ]}
       showsVerticalScrollIndicator={false}
       refreshControl={
         <RefreshControl
+          progressViewOffset={headerHeight}
           refreshing={anomalies.loading}
           onRefresh={() => {
             anomalies.reload();

@@ -1,6 +1,4 @@
-import { Ionicons } from "@expo/vector-icons";
 import { zodResolver } from "@hookform/resolvers/zod";
-import DateTimePicker from "@react-native-community/datetimepicker";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
@@ -10,12 +8,12 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
-  View,
 } from "react-native";
 import { z } from "zod";
 import { Button } from "../../src/components/ui/Button";
-import { Card } from "../../src/components/ui/Card";import { Input } from "../../src/components/ui/Input";
+import { Card } from "../../src/components/ui/Card";
+import { DateField } from "../../src/components/ui/DateField";
+import { Input } from "../../src/components/ui/Input";
 import { ApiError } from "../../src/services/api";
 import { useAppStore } from "../../src/store/useAppStore";
 import { useAuthStore } from "../../src/store/useAuthStore";
@@ -26,7 +24,11 @@ import {
   meterDetailsSchema,
   sanitizeBillingCycleDayInput,
 } from "../../src/utils/meterForm";
-import { toDateInputValue, toRecordedAt } from "../../src/utils/readingForm";
+import {
+  FUTURE_DATE_MESSAGE,
+  isFutureDate,
+  toRecordedAt,
+} from "../../src/utils/readingForm";
 
 const READING_FIELD_ERRORS = [
   "reading_decreased",
@@ -45,7 +47,8 @@ const schema = meterDetailsSchema.extend({
   openingReadingDate: z
     .string()
     .min(1, "Reading date is required")
-    .refine((v) => !isNaN(Date.parse(v)), "Enter a valid date (YYYY-MM-DD)"),
+    .refine((v) => !isNaN(Date.parse(v)), "Enter a valid date (YYYY-MM-DD)")
+    .refine((v) => !isFutureDate(v), FUTURE_DATE_MESSAGE),
 });
 
 type FormValues = z.infer<typeof schema>;
@@ -75,13 +78,17 @@ export default function AddMeterScreen() {
       meterNumber: "",
       safeLimit: "200",
       openingReading: "",
-      billingCycleStartDate: String(new Date().getDate()),
-      openingReadingDate: toDateInputValue(new Date()),
+      // Left empty on purpose: it must come from the user's bill. Defaulting
+      // to today's day put earlier readings in the previous cycle, so the
+      // dashboard showed 0 units.
+      billingCycleStartDate: "",
+      // Left empty on purpose: the user picks the day the reading was taken
+      // (usually the bill date), instead of it silently defaulting to today.
+      openingReadingDate: "",
     },
   });
 
   const [step, setStep] = useState(1);
-  const [showReadingDatePicker, setShowReadingDatePicker] = useState(false);
 
   async function onSubmit(values: FormValues) {
     if (!token) return;
@@ -229,7 +236,9 @@ export default function AddMeterScreen() {
         </Card>
       ) : (
         <Card title="Latest Bill Reading" style={{ marginBottom: Spacing.lg }}>
-          {createdMeterId ? (
+          {/* createdMeterId is set as soon as the meter saves, while the
+              reading is still being sent; only warn once that save is done. */}
+          {createdMeterId && !loading ? (
             <Text style={styles.retryNote}>
               The meter was saved, but the opening reading was not. Fix the
               reading below and press Save Meter again.
@@ -239,54 +248,15 @@ export default function AddMeterScreen() {
           <Controller
             control={control}
             name="openingReadingDate"
-            render={({ field: { onChange, value } }) => {
-              const parsed = !isNaN(Date.parse(value))
-                ? new Date(`${value}T00:00:00`)
-                : new Date();
-              return (
-                <>
-                  <TouchableOpacity
-                    onPress={() => setShowReadingDatePicker(true)}
-                    style={{ marginBottom: Spacing.lg }}
-                    activeOpacity={0.8}
-                  >
-                    <View style={{ position: "relative" }}>
-                      <Input
-                        label="Reading Date"
-                        value={value}
-                        editable={false}
-                        containerStyle={{ marginBottom: 0 }}
-                        error={errors.openingReadingDate?.message}
-                      />
-                      <View
-                        style={{
-                          position: "absolute",
-                          right: Spacing.md,
-                          top: 40,
-                        }}
-                      >
-                        <Ionicons
-                          name="calendar"
-                          size={20}
-                          color={Colors.textSecondary}
-                        />
-                      </View>
-                    </View>
-                  </TouchableOpacity>
-                  {showReadingDatePicker ? (
-                    <DateTimePicker
-                      value={parsed}
-                      mode="date"
-                      display="default"
-                      onChange={(_e: any, d?: Date) => {
-                        setShowReadingDatePicker(false);
-                        if (d) onChange(toDateInputValue(d));
-                      }}
-                    />
-                  ) : null}
-                </>
-              );
-            }}
+            render={({ field: { onChange, value } }) => (
+              <DateField
+                label="Reading Date"
+                placeholder="Day the bill reading was taken"
+                value={value}
+                onChange={onChange}
+                error={errors.openingReadingDate?.message}
+              />
+            )}
           />
 
           <Controller

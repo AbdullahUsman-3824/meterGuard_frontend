@@ -12,6 +12,7 @@ import { PredictionCard } from "../../src/components/ml/PredictionCard";
 import { EmptyState } from "../../src/components/ui/EmptyState";
 import { usePrediction } from "../../src/hooks/useRemoteData";
 import { useAppStore } from "../../src/store/useAppStore";
+import { useAuthStore } from "../../src/store/useAuthStore";
 import { Colors, Spacing } from "../../src/theme";
 import {
     getConsumedUnits,
@@ -21,14 +22,25 @@ import {
     getDaysSinceCycleStart,
     getProgressPercent,
     getProgressStatus,
-    getReadingsInCycle,
+    getReadingsWithUsage,
     getRemainingUnits,
 } from "../../src/utils/calculations";
+import { useFloatingBars } from "../../src/hooks/useFloatingBars";
 
 export default function DashboardScreen() {
+  const { tabBarHeight } = useFloatingBars();
   const router = useRouter();
-  const { meters, readings, selectedMeterId, setSelectedMeter, hydrated } =
-    useAppStore();
+  const token = useAuthStore((s) => s.token);
+  const {
+    meters,
+    readings,
+    selectedMeterId,
+    setSelectedMeter,
+    hydrated,
+    syncing,
+    syncError,
+    refresh,
+  } = useAppStore();
   const [isMeterSwitcherOpen, setIsMeterSwitcherOpen] = useState(false);
   const prediction = usePrediction();
   const reloadPrediction = prediction.reload;
@@ -46,7 +58,9 @@ export default function DashboardScreen() {
     year: "numeric",
   });
 
-  if (!hydrated) {
+  // Nothing on screen yet and the first sync is still running: wait for it
+  // instead of claiming the account has no meters.
+  if (!hydrated || (meters.length === 0 && syncing)) {
     return (
       <View style={styles.centered}>
         <ActivityIndicator color={Colors.primary} />
@@ -55,10 +69,15 @@ export default function DashboardScreen() {
   }
 
   if (meters.length === 0) {
+    // A failed load is not an empty account: say what happened and offer a retry.
+    const loadFailed = syncError !== null;
     return (
       <ScrollView
         style={styles.screen}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+        styles.content,
+        { paddingBottom: tabBarHeight + Spacing.xxl },
+      ]}
         showsVerticalScrollIndicator={false}
       >
         <DashboardHeader
@@ -66,17 +85,36 @@ export default function DashboardScreen() {
           onPressAccount={() => router.push("/account")}
         />
 
-        <EmptyState
-          icon={<Ionicons name="flash" size={48} color={Colors.primary} />}
-          title="No meters yet"
-          message="Add your first electricity meter in the Meters tab to start tracking consumption."
-        />
+        {loadFailed ? (
+          <EmptyState
+            icon={
+              <Ionicons
+                name="cloud-offline-outline"
+                size={48}
+                color={Colors.warning}
+              />
+            }
+            title="Couldn't load your meters"
+            message="Your meters couldn't be loaded from the server. Check your connection and try again."
+            actionLabel="Try again"
+            onAction={() => {
+              if (token) refresh(token);
+            }}
+          />
+        ) : (
+          <EmptyState
+            icon={<Ionicons name="flash" size={48} color={Colors.primary} />}
+            title="No meters yet"
+            message="Add your first electricity meter to start tracking consumption."
+            actionLabel="+ Add Meter"
+            onAction={() => router.push("/meters/add")}
+          />
+        )}
       </ScrollView>
     );
   }
 
   const meter = meters.find((m) => m.id === selectedMeterId) ?? meters[0];
-  const cycleReadings = getReadingsInCycle(readings, meter);
   const consumed = getConsumedUnits(readings, meter);
   const remaining = getRemainingUnits(consumed, meter.safeLimit);
   const days = getDaysSinceCycleStart(meter.billingCycleStartDate);
@@ -84,7 +122,10 @@ export default function DashboardScreen() {
   const dailyAvg = getDailyAverage(consumed, days);
   const percent = getProgressPercent(consumed, meter.safeLimit);
   const status = getProgressStatus(percent);
-  const recentReadings = cycleReadings.slice(-3).reverse();
+  // Latest readings from any cycle, so the list isn't empty right after a
+  // new cycle starts.
+  const meterReadings = getReadingsWithUsage(readings, meter.id);
+  const recentReadings = meterReadings.slice(0, 3);
 
   const daysRemaining = getDaysRemainingInCycle(meter.billingCycleStartDate);
   const projectedUsage = consumed + dailyAvg * daysRemaining;
@@ -111,7 +152,10 @@ export default function DashboardScreen() {
   return (
     <ScrollView
       style={styles.screen}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[
+        styles.content,
+        { paddingBottom: tabBarHeight + Spacing.xxl },
+      ]}
       showsVerticalScrollIndicator={false}
     >
       <DashboardHeader
@@ -144,11 +188,16 @@ export default function DashboardScreen() {
         loading={prediction.loading && !prediction.data}
         error={prediction.error}
         code={prediction.code}
+        details={prediction.details}
         offline={prediction.offline}
         onRetry={prediction.reload}
       />
 
-      <ReadingHistory recentReadings={recentReadings} />
+      <ReadingHistory
+        recentReadings={recentReadings}
+        totalCount={meterReadings.length}
+        onSeeAll={() => router.push(`/meters/${meter.id}/readings`)}
+      />
 
       <AddReadingCTA onPress={() => router.push("/readings/add")} />
     </ScrollView>

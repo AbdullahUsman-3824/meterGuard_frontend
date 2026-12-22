@@ -28,7 +28,7 @@ Avoid flashy startup aesthetics.
 - Keep screens compact but breathable
 
 ## DO NOT
-- Glassmorphism
+- Glassmorphism on cards, forms or content (see Floating Bars for the one exception)
 - Heavy gradients
 - Neon colors
 - Excessive shadows
@@ -108,6 +108,12 @@ xl = 24
 - Solid primary actions
 - Large tap targets
 - Minimal decoration
+
+## Floating Bars
+- The bottom tab bar and tab screen headers use frosted glass: `GlassBackground` (expo-blur, theme surface at 70% opacity over the blur)
+- Glass is only for bars that float over scrolling content. Cards, stats, charts and forms stay solid so numbers stay readable
+- Tab screens pad their scroll content with `useFloatingBars()` so nothing sits behind a bar
+- Android shows the tint without blur (expo-blur's Android blur needs each screen wrapped in a BlurTargetView)
 
 ## Inputs
 - Clear labels

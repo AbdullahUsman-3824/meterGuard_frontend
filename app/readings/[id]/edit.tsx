@@ -12,6 +12,7 @@ import {
 import { Button } from "../../../src/components/ui/Button";
 import { Card } from "../../../src/components/ui/Card";
 import { EmptyState } from "../../../src/components/ui/EmptyState";
+import { DateField } from "../../../src/components/ui/DateField";
 import { Input } from "../../../src/components/ui/Input";
 import { ApiError } from "../../../src/services/api";
 import { useAppStore } from "../../../src/store/useAppStore";
@@ -19,6 +20,7 @@ import { useAuthStore } from "../../../src/store/useAuthStore";
 import { Colors, FontSize, FontWeight, Spacing } from "../../../src/theme";
 import type { Reading } from "../../../src/types";
 import {
+  READING_DATE_ERRORS,
   READING_FIELD_ERRORS,
   readingFormSchema,
   ReadingFormValues,
@@ -93,6 +95,11 @@ function EditReadingForm({
     } catch (err) {
       if (err instanceof ApiError && READING_FIELD_ERRORS.includes(err.code)) {
         setError("reading", { type: "server", message: err.message });
+      } else if (
+        err instanceof ApiError &&
+        READING_DATE_ERRORS.includes(err.code)
+      ) {
+        setError("recordedAt", { type: "server", message: err.message });
       } else {
         setServerError(
           err instanceof ApiError
@@ -139,11 +146,10 @@ function EditReadingForm({
         control={control}
         name="recordedAt"
         render={({ field: { onChange, value } }) => (
-          <Input
+          <DateField
             label="Date"
-            placeholder="YYYY-MM-DD"
             value={value}
-            onChangeText={onChange}
+            onChange={onChange}
             error={errors.recordedAt?.message}
           />
         )}

@@ -19,8 +19,10 @@ import { Colors, FontSize, FontWeight, Radius, Spacing } from "../../src/theme";
 import { Reading } from "../../src/types";
 import { getMonthlyHistory } from "../../src/utils/calculations";
 import { formatNumber } from "../../src/utils/format";
+import { useFloatingBars } from "../../src/hooks/useFloatingBars";
 
 export default function AnalyticsScreen() {
+  const { headerHeight, tabBarHeight } = useFloatingBars();
   const { meters, readings, selectedMeterId, setSelectedMeter } =
     useAppStore();
   const history = usePredictionHistory();
@@ -46,10 +48,17 @@ export default function AnalyticsScreen() {
   return (
     <ScrollView
       style={styles.screen}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[
+        styles.content,
+        {
+          paddingTop: headerHeight + Spacing.lg,
+          paddingBottom: tabBarHeight + Spacing.lg,
+        },
+      ]}
       showsVerticalScrollIndicator={false}
       refreshControl={
         <RefreshControl
+          progressViewOffset={headerHeight}
           refreshing={history.loading}
           onRefresh={history.reload}
           tintColor={Colors.primary}

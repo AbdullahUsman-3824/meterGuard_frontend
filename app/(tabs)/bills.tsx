@@ -21,8 +21,10 @@ import type { Bill } from "../../src/types";
 import { billErrorMessage } from "../../src/utils/billForm";
 import { confirm } from "../../src/utils/confirm";
 import { formatMoney, formatMonthLabel, formatNumber } from "../../src/utils/format";
+import { useFloatingBars } from "../../src/hooks/useFloatingBars";
 
 export default function BillsScreen() {
+  const { headerHeight, tabBarHeight } = useFloatingBars();
   const router = useRouter();
   const token = useAuthStore((s) => s.token);
   const user = useAuthStore((s) => s.user);
@@ -66,10 +68,17 @@ export default function BillsScreen() {
   return (
     <ScrollView
       style={styles.screen}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[
+        styles.content,
+        {
+          paddingTop: headerHeight + Spacing.lg,
+          paddingBottom: tabBarHeight + Spacing.xxl,
+        },
+      ]}
       showsVerticalScrollIndicator={false}
       refreshControl={
         <RefreshControl
+          progressViewOffset={headerHeight}
           refreshing={bills.loading}
           onRefresh={() => {
             bills.reload();
@@ -88,6 +97,7 @@ export default function BillsScreen() {
         loading={prediction.loading && !prediction.data}
         error={prediction.error}
         code={prediction.code}
+        details={prediction.details}
         offline={prediction.offline}
         onRetry={prediction.reload}
       />
@@ -106,7 +116,7 @@ export default function BillsScreen() {
         style={styles.calculatorButton}
       />
 
-      <Card title="BILL HISTORY" style={styles.historyCard}>
+      <Card title="Bill History" style={styles.historyCard}>
         {bills.loading && !bills.data ? (
           <ActivityIndicator color={Colors.primary} />
         ) : bills.data && bills.data.length > 0 ? (
@@ -119,40 +129,58 @@ export default function BillsScreen() {
                   index < bills.data!.length - 1 && styles.rowBorder,
                 ]}
               >
-                <View style={styles.rowInfo}>
+                <View style={styles.rowTop}>
                   <Text style={styles.rowMonth}>
                     {formatMonthLabel(bill.billing_month)}
                   </Text>
-                  <Text style={styles.rowDetail}>
-                    {formatNumber(bill.units)} units
+                  <Text style={styles.rowAmount}>
                     {bill.amount_paid != null
-                      ? ` - ${formatMoney(bill.amount_paid)}`
-                      : ""}
+                      ? formatMoney(bill.amount_paid)
+                      : "No amount"}
                   </Text>
-                  <Text style={styles.rowMeta}>
-                    {bill.is_confirmed ? "Actual confirmed" : "Recorded"}
+                </View>
+                <View style={styles.rowBottom}>
+                  <Text style={styles.rowUnits}>
+                    {formatNumber(bill.units)} units
                   </Text>
+                  {bill.is_confirmed ? (
+                    <View style={styles.status}>
+                      <Ionicons
+                        name="checkmark-circle"
+                        size={14}
+                        color={Colors.success}
+                      />
+                      <Text style={[styles.statusText, styles.confirmed]}>
+                        Actual confirmed
+                      </Text>
+                    </View>
+                  ) : (
+                    <Text style={styles.statusText}>Not confirmed yet</Text>
+                  )}
                 </View>
                 <View style={styles.rowActions}>
                   {!bill.is_confirmed ? (
                     <Button
                       label="Confirm actual"
-                      variant="secondary"
+                      variant="ghost"
                       onPress={() => router.push(`/bills/${bill.id}/actual`)}
+                      style={styles.rowAction}
                     />
                   ) : null}
                   <Button
                     label="Edit"
-                    variant="secondary"
+                    variant="ghostNeutral"
                     onPress={() => router.push(`/bills/${bill.id}/edit`)}
                     disabled={busyId !== null}
+                    style={styles.rowAction}
                   />
                   <Button
                     label="Delete"
-                    variant="danger"
+                    variant="ghostDanger"
                     onPress={() => handleDelete(bill)}
                     loading={busyId === bill.id}
                     disabled={busyId !== null && busyId !== bill.id}
+                    style={styles.deleteAction}
                   />
                 </View>
               </View>
@@ -200,36 +228,68 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.md,
   },
   row: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingVertical: Spacing.md,
-    gap: Spacing.md,
+    paddingTop: Spacing.md,
+    paddingBottom: Spacing.xs,
   },
   rowBorder: {
     borderBottomWidth: 1,
     borderBottomColor: Colors.border,
   },
-  rowInfo: {
-    flex: 1,
+  rowTop: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "baseline",
+    gap: Spacing.md,
   },
-  rowActions: {
-    gap: Spacing.xs,
+  rowBottom: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: Spacing.md,
+    marginTop: Spacing.xs,
   },
   rowMonth: {
+    flexShrink: 1,
     fontSize: FontSize.body,
     fontWeight: FontWeight.semiBold,
     color: Colors.textPrimary,
   },
-  rowDetail: {
+  rowAmount: {
+    fontSize: FontSize.body,
+    fontWeight: FontWeight.semiBold,
+    color: Colors.textPrimary,
+    fontVariant: ["tabular-nums"],
+  },
+  rowUnits: {
     fontSize: FontSize.body,
     color: Colors.textSecondary,
-    marginTop: 2,
+    fontVariant: ["tabular-nums"],
   },
-  rowMeta: {
+  status: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+  },
+  statusText: {
     fontSize: FontSize.caption,
     color: Colors.textSecondary,
-    marginTop: 2,
+  },
+  confirmed: {
+    color: Colors.success,
+  },
+  // Text-only actions; the negative margins line the labels up with the
+  // text above while keeping each button's 48px tap height.
+  rowActions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    marginHorizontal: -Spacing.sm,
+  },
+  rowAction: {
+    paddingHorizontal: Spacing.sm,
+  },
+  deleteAction: {
+    paddingHorizontal: Spacing.sm,
+    marginLeft: "auto",
   },
   empty: {
     minHeight: 120,
